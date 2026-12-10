@@ -1,3 +1,4 @@
+
 name: Overwrite existing files edited
 
 on:
@@ -18,10 +19,7 @@ jobs:
 
       - name: Merge extracted project files into repository root
         run: |
-          # rsync merges into existing folders and overwrites matching files,
-          # unlike `mv`, which would nest e.g. lib/ inside the existing lib/
-          # instead of replacing it.
-          rsync -a extracted/nothyp/ ./
+          rsync -a --exclude='.git' extracted/ ./
 
       - name: Clean up temporary files
         run: |
