@@ -1,0 +1,41 @@
+-- MySQL 8.0+
+CREATE TABLE users (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(20) NOT NULL UNIQUE,
+  name VARCHAR(40) NOT NULL,
+  pass_hash CHAR(64) NOT NULL,
+  salt CHAR(32) NOT NULL,
+  cc CHAR(2) NOT NULL,
+  cont CHAR(2) NOT NULL,
+  created_at BIGINT NOT NULL
+) CHARACTER SET utf8mb4;
+CREATE TABLE sessions (
+  token_hash CHAR(64) PRIMARY KEY,
+  user_id BIGINT UNSIGNED NOT NULL,
+  expires_at BIGINT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE TABLE posts (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT UNSIGNED NOT NULL,
+  parent_id BIGINT UNSIGNED NULL,
+  cc CHAR(2) NOT NULL,
+  cont CHAR(2) NOT NULL,
+  body VARCHAR(500) NOT NULL,
+  likes INT NOT NULL DEFAULT 0,
+  dislikes INT NOT NULL DEFAULT 0,
+  quotes INT NOT NULL DEFAULT 0,
+  score INT AS (likes + quotes - dislikes) STORED,
+  created_at BIGINT NOT NULL,
+  INDEX (cc, score), INDEX (cont, cc, score), INDEX (parent_id, id), INDEX (user_id, id),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (parent_id) REFERENCES posts(id) ON DELETE SET NULL
+) CHARACTER SET utf8mb4;
+CREATE TABLE reactions (
+  user_id BIGINT UNSIGNED NOT NULL,
+  post_id BIGINT UNSIGNED NOT NULL,
+  value TINYINT NOT NULL,
+  PRIMARY KEY (user_id, post_id),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE
+);

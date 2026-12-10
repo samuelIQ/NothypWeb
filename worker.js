@@ -1,0 +1,155 @@
+import { createConnection } from 'mysql2/promise';
+
+const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
+const fail = (msg, status = 400) => json({ error: msg }, status);
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const random = n => hex(crypto.getRandomValues(new Uint8Array(n)));
+const sha = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+async function hashPass(pass, salt) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 100000 }, key, 256));
+}
+const cookie = (v, age) => ({ 'Set-Cookie': `sid=${v}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}` });
+const publicUser = u => u && { name: u.name, handle: u.username, cc: u.cc, cont: u.cont };
+
+async function startSession(db, user) {
+  const token = random(32), age = 60 * 60 * 24 * 30;
+  await db.query('INSERT INTO sessions VALUES (?,?,?)', [await sha(token), user.id, Date.now() + age * 1000]);
+  return json({ user: publicUser(user) }, 200, cookie(token, age));
+}
+
+// Shapes rows for the app, with the quoted post and this user's reaction
+async function shape(db, rows, me) {
+  if (!rows.length) return [];
+  const select = 'SELECT p.*, u.name, u.username FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id IN (?)';
+  const parents = rows.map(r => r.parent_id).filter(Boolean);
+  const [quoted] = parents.length ? await db.query(select, [parents]) : [[]];
+  const [mine] = await db.query('SELECT post_id, value FROM reactions WHERE user_id=? AND post_id IN (?)', [me.id, rows.map(r => r.id)]);
+  const base = r => ({ id: String(r.id), name: r.name, handle: r.username, cc: r.cc, text: r.body, ts: Number(r.created_at) });
+  return rows.map(r => {
+    const q = quoted.find(x => x.id === r.parent_id), v = mine.find(x => x.post_id === r.id)?.value;
+    return { ...base(r), likes: r.likes, dislikes: r.dislikes, quotes: r.quotes, quoted: q ? base(q) : null, myLike: v === 1, myDislike: v === -1 };
+  });
+}
+
+const JOIN = 'SELECT p.*, u.name, u.username FROM posts p JOIN users u ON u.id=p.user_id';
+const BEST = 'ORDER BY score DESC, id DESC';
+// top 10 posts of every country
+const topCountry = where => `SELECT id, cont, score, ROW_NUMBER() OVER (PARTITION BY cc ${BEST}) rc FROM posts ${where}`;
+
+async function feed(db, me, scope, offset, seed) {
+  const page = 'LIMIT 20 OFFSET ?';
+  let sql, args;
+  if (scope === 'country') { sql = `${JOIN} WHERE p.cc=? ORDER BY RAND(?), p.id ${page}`; args = [me.cc, seed, offset]; }
+  else if (scope === 'mine') { sql = `${JOIN} WHERE p.user_id=? ORDER BY p.id DESC ${page}`; args = [me.id, offset]; }
+  else if (scope === 'continent') {
+    sql = `${JOIN} JOIN (${topCountry('WHERE cont=?')}) t ON t.id=p.id WHERE t.rc<=10 ORDER BY p.score DESC, p.id DESC ${page}`;
+    args = [me.cont, offset];
+  } else {
+    // top 20 of every continent, taken from the country winners
+    sql = `${JOIN} JOIN (SELECT id, ROW_NUMBER() OVER (PARTITION BY cont ${BEST}) rk FROM (${topCountry('')}) c WHERE rc<=10) t ON t.id=p.id WHERE t.rk<=20 ORDER BY p.score DESC, p.id DESC ${page}`;
+    args = [offset];
+  }
+  const [rows] = await db.query(sql, args);
+  return shape(db, rows, me);
+}
+
+async function api(request, db, url) {
+  const path = url.pathname.slice(5), method = request.method;
+  let body = {};
+  if (method === 'POST') {
+    // JSON only, which also blocks cross-site form posts
+    if (!request.headers.get('Content-Type')?.startsWith('application/json')) return fail('Bad request');
+    body = (await request.json().catch(() => null)) || {};
+  }
+  const token = /(?:^|; )sid=([a-f0-9]{64})/.exec(request.headers.get('Cookie') || '')?.[1];
+  const [found] = token ? await db.query('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?', [await sha(token), Date.now()]) : [[]];
+  const me = found[0];
+  const cc = request.cf?.country, cont = request.cf?.continent;
+
+  if (path === 'me') return json({ user: publicUser(me) || null, cc: cc || null });
+
+  if (path === 'signup' && method === 'POST') {
+    const name = String(body.name || '').trim(), username = String(body.username || '').trim().toLowerCase(), pass = String(body.password || '');
+    if (name.length < 2 || name.length > 40) return fail('Enter your full name.');
+    if (!/^[a-z0-9_]{3,20}$/.test(username)) return fail('Username must be 3 to 20 letters, numbers or underscores.');
+    if (pass.length < 8 || pass.length > 100) return fail('Password must be at least 8 characters.');
+    if (!/^[A-Z]{2}$/.test(cc || '') || cc === 'XX' || !cont) return fail('We could not detect your country. Turn off VPN or Tor and try again.');
+    const salt = random(16);
+    try {
+      const [r] = await db.query('INSERT INTO users (username,name,pass_hash,salt,cc,cont,created_at) VALUES (?,?,?,?,?,?,?)', [username, name, await hashPass(pass, salt), salt, cc, cont, Date.now()]);
+      return startSession(db, { id: r.insertId, name, username, cc, cont });
+    } catch (e) {
+      if (e.code === 'ER_DUP_ENTRY') return fail('That username is taken.');
+      throw e;
+    }
+  }
+  if (path === 'login' && method === 'POST') {
+    const [rows] = await db.query('SELECT * FROM users WHERE username=?', [String(body.username || '').trim().toLowerCase()]);
+    const u = rows[0];
+    if (!u || (await hashPass(String(body.password || '').slice(0, 100), u.salt)) !== u.pass_hash) return fail('Wrong username or password.', 401);
+    return startSession(db, u);
+  }
+  if (!me) return fail('Please log in.', 401);
+
+  if (path === 'logout' && method === 'POST') {
+    await db.query('DELETE FROM sessions WHERE token_hash=?', [await sha(token)]);
+    return json({}, 200, cookie('', 0));
+  }
+  const offset = Math.max(0, parseInt(url.searchParams.get('offset')) || 0);
+  if (path === 'feed') return json(await feed(db, me, url.searchParams.get('scope'), offset, parseInt(url.searchParams.get('seed')) || 1));
+
+  if (path === 'posts' && method === 'POST') {
+    const text = String(body.text || '').trim(), parent = /^\d+$/.test(body.quoteId) ? body.quoteId : null;
+    if (!text || text.length > 500) return fail('Write between 1 and 500 characters.');
+    const [recent] = await db.query('SELECT 1 FROM posts WHERE user_id=? AND created_at>?', [me.id, Date.now() - 5000]);
+    if (recent.length) return fail('Wait a few seconds before posting again.', 429);
+    if (parent && !(await db.query('SELECT 1 FROM posts WHERE id=?', [parent]))[0].length) return fail('That post no longer exists.', 404);
+    const [r] = await db.query('INSERT INTO posts (user_id,parent_id,cc,cont,body,created_at) VALUES (?,?,?,?,?,?)', [me.id, parent, me.cc, me.cont, text, Date.now()]);
+    if (parent) await db.query('UPDATE posts SET quotes=quotes+1 WHERE id=?', [parent]);
+    const [rows] = await db.query(`${JOIN} WHERE p.id=?`, [r.insertId]);
+    return json((await shape(db, rows, me))[0]);
+  }
+
+  const m = /^posts\/(\d+)(\/quotes|\/react)?$/.exec(path);
+  if (!m) return fail('Not found', 404);
+  const [, id, sub] = m;
+  if (sub === '/quotes') {
+    const [rows] = await db.query(`${JOIN} WHERE p.parent_id=? ORDER BY p.id DESC LIMIT 20 OFFSET ?`, [id, offset]);
+    return json(await shape(db, rows, me));
+  }
+  const [rows] = await db.query(`${JOIN} WHERE p.id=?`, [id]);
+  if (!rows.length) return fail('Post not found', 404);
+  if (sub === '/react' && method === 'POST') {
+    const value = [1, -1].includes(body.value) ? body.value : 0;
+    await db.beginTransaction();
+    await db.query('SELECT id FROM posts WHERE id=? FOR UPDATE', [id]);
+    const [old] = await db.query('SELECT value FROM reactions WHERE user_id=? AND post_id=?', [me.id, id]);
+    const was = old[0]?.value || 0;
+    if (value) await db.query('REPLACE INTO reactions VALUES (?,?,?)', [me.id, id, value]);
+    else await db.query('DELETE FROM reactions WHERE user_id=? AND post_id=?', [me.id, id]);
+    await db.query('UPDATE posts SET likes=likes+?, dislikes=dislikes+? WHERE id=?', [(value === 1) - (was === 1), (value === -1) - (was === -1), id]);
+    await db.commit();
+    const [after] = await db.query(`${JOIN} WHERE p.id=?`, [id]);
+    return json((await shape(db, after, me))[0]);
+  }
+  return json((await shape(db, rows, me))[0]);
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    let db;
+    try {
+      const h = env.HYPERDRIVE;
+      db = await createConnection({ host: h.host, user: h.user, password: h.password, database: h.database, port: h.port, disableEval: true });
+      return await api(request, db, url);
+    } catch (e) {
+      console.error(e);
+      return fail('Something went wrong. Try again.', 500);
+    } finally {
+      await db?.end().catch(() => {});
+    }
+  }
+};
