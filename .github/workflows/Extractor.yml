@@ -1,0 +1,37 @@
+name: Overwrite existing files edited
+
+on:
+  workflow_dispatch:
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract ZIP
+        run: unzip -o nothyp.zip -d extracted
+
+      - name: Merge extracted project files into repository root
+        run: |
+          # rsync merges into existing folders and overwrites matching files,
+          # unlike `mv`, which would nest e.g. lib/ inside the existing lib/
+          # instead of replacing it.
+          rsync -a extracted/nothyp/ ./
+
+      - name: Clean up temporary files
+        run: |
+          rm -rf extracted
+          rm -f nothyp.zip
+
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Extract nothyp.zip project files" || echo "No changes to commit"
+          git push
