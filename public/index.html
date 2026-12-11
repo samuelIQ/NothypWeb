@@ -8,7 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-<script>try{if(localStorage.getItem('nothyp_theme')==='black')document.documentElement.dataset.theme='black'}catch(e){}</script>
+<script>try{const t=localStorage.getItem('nothyp_theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
 :root{
   --bg:#fff; --ink:#000; --mute:#6b6b6b; --faint:#9b9b9b; --line:#e8e8e8; --soft:#f4f4f4; --page:#eeeeee;
@@ -157,6 +157,12 @@ html[data-theme="black"] .bottom{background:#0f0f0f}
 .bottom{left:0;right:0;bottom:0;margin:0;transform:none;width:100%;padding:0 6px var(--safe-b);border-width:1px 0 0;border-radius:26px 26px 0 0;box-shadow:0 -6px 20px rgba(0,0,0,.12)}
 html[data-theme="black"] .bottom{box-shadow:0 -6px 20px rgba(255,255,255,.08)}
 body.quotes .qbar{bottom:0;padding-bottom:calc(9px + var(--safe-b))}
+html[data-theme="dark"]{color-scheme:dark;--bg:#1c1f24;--ink:#e4e6ea;--mute:#9aa0a8;--faint:#737a83;--line:#31363e;--soft:#282c33;--page:#15171b}
+html[data-theme="dark"] .bottom{background:#22262c;box-shadow:0 -6px 20px rgba(0,0,0,.35)}
+main{border-inline:0}
+.header{border-bottom:1px solid var(--line);box-shadow:0 1px 0 var(--line)}
+.ann{margin:12px 14px;padding:12px 14px;border-radius:14px;background:var(--soft);overflow-wrap:anywhere}
+.ann p{margin:6px 0;white-space:pre-wrap}.ann small{color:var(--mute)}
 </style>
 </head>
 <body>
@@ -259,6 +265,7 @@ function lazyList(el,path,empty,o){
 function buildFeed(s){
   feeds[s]=true;
   lazyList($('#tab-'+s),`feed?scope=${s}&seed=${Math.floor(Math.random()*1e9)}&`,'No posts yet. Tap + to write one.');
+  api('announcements?scope='+s).then(list=>$('#tab-'+s).insertAdjacentHTML('afterbegin',list.map(a=>`<div class="ann"><b><i class="fa-solid fa-bullhorn"></i> Announcement</b><p>${esc(a.body)}</p><small>${ago(a.ts)}</small></div>`).join(''))).catch(()=>{});
 }
 
 function renderNav(){
@@ -278,14 +285,14 @@ function switchTab(t){
   scrollTo(0,places[t]||0);
 }
 
-const theme=()=>document.documentElement.dataset.theme==='black'?'black':'white';
+const theme=()=>document.documentElement.dataset.theme||'white';
 function renderProfile(){
   const tab=(k,l)=>`<button data-ptab="${k}" class="${ptab===k?'on':''}">${l}</button>`;
   $('#tab-profile').innerHTML=`<div class="phead">${avatar('pav')}<div class="pname"><span>${esc(user.handle)}</span>${cty(user.cc)}</div></div>
     <div class="ptabs">${tab('posts','Posts')}${tab('settings','Settings')}</div><div id="pbody"></div>`;
   $$('[data-ptab]').forEach(b=>b.onclick=()=>{ptab=b.dataset.ptab;renderProfile()});
   if(ptab==='posts')return lazyList($('#pbody'),'feed?scope=mine&','No posts yet.');
-  $('#pbody').innerHTML=`<div class="set"><b>Theme</b><div class="chips">${['white','black'].map(t=>`<button class="chip ${theme()===t?'on':''}" data-pick="${t}">${t==='white'?'White':'Black'}</button>`).join('')}</div><button class="btn ghost" id="out">Log out</button></div>`;
+  $('#pbody').innerHTML=`<div class="set"><b>Theme</b><div class="chips">${['white','dark','black'].map(t=>`<button class="chip ${theme()===t?'on':''}" data-pick="${t}">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')}</div><button class="btn ghost" id="out">Log out</button></div>`;
   $$('[data-pick]').forEach(b=>b.onclick=()=>{document.documentElement.dataset.theme=b.dataset.pick;try{localStorage.setItem('nothyp_theme',b.dataset.pick)}catch(e){}renderProfile()});
   $('#out').onclick=async()=>{try{await api('logout',{});location.reload()}catch(e){toast(e.message)}};
 }
@@ -343,7 +350,7 @@ async function react(id,type){
 async function savePost(card){
   card.classList.add('capturing');
   try{
-    const c=await html2canvas(card,{backgroundColor:theme()==='black'?'#000':'#fff',scale:2,useCORS:true});
+    const c=await html2canvas(card,{backgroundColor:getComputedStyle(document.querySelector('main')).backgroundColor,scale:2,useCORS:true});
     const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download='nothyp_post_'+card.dataset.id+'.png';a.click();
     toast('Post saved as an image');
   }catch(e){toast('Could not save this post')}

@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>nothyp admin</title>
+<style>
+:root{color-scheme:dark}body{margin:0 auto;max-width:720px;padding:16px;background:#1c1f24;color:#e4e6ea;font:15px/1.45 system-ui,sans-serif}
+section{background:#262a31;border-radius:14px;padding:14px;margin:12px 0;overflow-x:auto}h2{font-size:16px;margin:0 0 10px}
+input,select,textarea,button{font:inherit;color:inherit;background:#1c1f24;border:1px solid #3a3f47;border-radius:8px;padding:8px 10px;max-width:100%}
+textarea{width:100%;box-sizing:border-box;margin:8px 0}button{cursor:pointer}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid #3a3f47}
+.row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #3a3f47;overflow-wrap:anywhere}
+</style></head><body>
+<h1>nothyp admin</h1>
+<section id="gate"><input id="key" type="password" placeholder="Admin key"> <button id="enter">Open</button> <span id="err"></span></section>
+<div id="panel" hidden>
+<section><h2>Totals</h2><div id="totals"></div></section>
+<section><h2>By continent</h2><table id="conts"></table></section>
+<section><h2>By country</h2><table id="countries"></table></section>
+<section><h2>Announcement</h2><select id="scope"><option value="world">World</option><option value="continent">Continent</option><option value="country">Country</option></select> <select id="target" hidden></select>
+<textarea id="text" maxlength="500" rows="3" placeholder="Message"></textarea><button id="send">Post announcement</button><div id="anns"></div></section>
+<section><h2>Users</h2><input id="uq" placeholder="Search username"> <button id="ufind">Search</button><div id="users"></div></section>
+<section><h2>Posts</h2><input id="pq" placeholder="Search post text"> <button id="pfind">Search</button><div id="posts"></div></section>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const CONT={AF:'Africa',EU:'Europe',AS:'Asia',NA:'North America',SA:'South America',OC:'Oceania',AN:'Antarctica'};
+const names=new Intl.DisplayNames(['en'],{type:'region'}),country=c=>names.of(c)||c;
+let key='';
+async function api(path,body){
+  const r=await fetch('/api/admin/'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
+  const d=await r.json();if(!r.ok)throw new Error(d.error);return d;
+}
+const run=f=>async()=>{try{await f()}catch(e){alert(e.message)}};
+const del=(action,id,label)=>`<button data-del="${action}" data-id="${id}" data-label="${esc(label)}">Delete</button>`;
+async function stats(){
+  const d=await api('stats'),by={cc:{},cont:{}},all={users:0,posts:0,quotes:0};
+  const addTo=(r,k,n)=>{for(const g of ['cc','cont']){const x=by[g][r[g]]||(by[g][r[g]]={users:0,posts:0,quotes:0});x[k]+=n}all[k]+=n};
+  d.users.forEach(r=>addTo(r,'users',r.n));
+  d.posts.forEach(r=>{addTo(r,'posts',r.posts);addTo(r,'quotes',r.quotes)});
+  $('#totals').textContent=`World: ${all.users} users · ${all.posts} posts · ${all.quotes} quotes`;
+  const table=(g,label)=>'<tr><th></th><th>Users</th><th>Posts</th><th>Quotes</th></tr>'+Object.entries(by[g]).sort((a,b)=>b[1].users-a[1].users).map(([k,v])=>`<tr><td>${esc(label(k))}</td><td>${v.users}</td><td>${v.posts}</td><td>${v.quotes}</td></tr>`).join('');
+  $('#conts').innerHTML=table('cont',k=>CONT[k]||k);$('#countries').innerHTML=table('cc',country);
+}
+async function users(){
+  const d=await api('users?q='+encodeURIComponent($('#uq').value.trim()));
+  $('#users').innerHTML=d.map(u=>`<div class="row"><span><b>${esc(u.username)}</b> · ${esc(country(u.cc))} · ${u.posts} posts and quotes</span><span><button data-view="${u.id}">View</button> ${del('delete-user',u.id,'user '+u.username)}</span></div>`).join('')||'<p>No users found.</p>';
+}
+async function posts(user=0){
+  const d=await api(`posts?user=${user}&q=`+encodeURIComponent($('#pq').value.trim()));
+  $('#posts').innerHTML=d.map(p=>`<div class="row"><span><b>${esc(p.username)}</b> · ${esc(country(p.cc))}${p.parent_id?' · quote':''}<br>${esc(p.body)}</span>${del('delete-post',p.id,'this post')}</div>`).join('')||'<p>No posts found.</p>';
+}
+async function anns(){
+  const d=await api('announcements');
+  $('#anns').innerHTML=d.map(a=>`<div class="row"><span><b>${esc(a.scope==='world'?'World':a.scope==='continent'?CONT[a.target]:country(a.target))}</b><br>${esc(a.body)}</span>${del('delete-announcement',a.id,'this announcement')}</div>`).join('');
+}
+const A='ABCDEFGHIJKLMNOPQRSTUVWXYZ',codes=[];
+for(const a of A)for(const b of A){const c=a+b;if(names.of(c)!==c&&new Intl.Locale('und-'+c).maximize().region===c&&!['EU','EZ','UN','QO','XA','XB','ZZ'].includes(c))codes.push(c)}
+$('#scope').onchange=()=>{
+  const s=$('#scope').value;$('#target').hidden=s==='world';
+  const list=s==='continent'?Object.entries(CONT):codes.map(c=>[c,country(c)]).sort((a,b)=>a[1].localeCompare(b[1]));
+  $('#target').innerHTML=list.map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join('');
+};
+$('#enter').onclick=async()=>{
+  key=$('#key').value;
+  try{await stats();$('#gate').hidden=true;$('#panel').hidden=false;run(users)();run(()=>posts())();run(anns)()}catch(e){$('#err').textContent=e.message}
+};
+$('#send').onclick=run(async()=>{await api('announcements',{scope:$('#scope').value,target:$('#target').value,text:$('#text').value});$('#text').value='';await anns()});
+$('#ufind').onclick=run(users);$('#pfind').onclick=run(()=>posts());
+document.addEventListener('click',run(async()=>{
+  const b=event.target.closest('button');if(!b)return;
+  if(b.dataset.view)return posts(b.dataset.view);
+  if(b.dataset.del&&confirm('Delete '+b.dataset.label+'? This cannot be undone.')){await api(b.dataset.del,{id:b.dataset.id});await Promise.all([stats(),users(),posts(),anns()])}
+}));
+</script></body></html>
