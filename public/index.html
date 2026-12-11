@@ -166,6 +166,7 @@ main{border-inline:0}
 html[data-theme="blue"]{color-scheme:dark;--bg:#0d1117;--ink:#e6edf3;--mute:#8b949e;--faint:#6e7681;--line:#30363d;--soft:#161b22;--page:#010409}
 html[data-theme="blue"] .bottom{background:#161b22;box-shadow:0 -6px 20px rgba(0,0,0,.4)}
 html[data-theme="blue"] .nb.on .ic,html[data-theme="blue"] .fab,html[data-theme="blue"] .btn:not(.ghost){background:#1f6feb;color:#fff}
+#obClose{position:absolute;top:calc(12px + var(--safe-t));right:14px;width:40px;height:40px;border-radius:50%;background:var(--soft);font-size:18px}
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png">
@@ -229,7 +230,7 @@ async function api(path,body){
   return d;
 }
 
-let user=null,current='world',threadId=null,ptab='posts';
+let geo={},user=null,current='world',threadId=null,ptab='posts';
 const TABS=['world','continent','country','profile'],posts={},feeds={},threads={},places={};
 
 const flagImg=cc=>`<img class="flag" src="https://flagcdn.com/w80/${cc.toLowerCase()}.png" alt="" crossorigin="anonymous">`;
@@ -278,10 +279,10 @@ function buildFeed(s){
 }
 
 function renderNav(){
-  const c=CONTINENTS[user.cont],n=esc(country(user.cc));
+  const g=user||geo,c=CONTINENTS[g.cont]||{name:'Continent',icon:'fa-globe'},known=/^[A-Z]{2}$/.test(g.cc)&&g.cc!=='XX',n=known?esc(country(g.cc)):'Country';
   const b=(t,icon,l)=>`<button class="nb" data-tab="${t}" aria-label="${l}"><span class="ic">${icon}</span><span class="lbl">${l}</span></button>`;
   const i=x=>`<i class="fa-solid ${x}"></i>`;
-  $('#nav').innerHTML=b('world',i('fa-globe'),'World')+b('continent',i(c.icon),c.name)+b('country',flagImg(user.cc).replace('"flag"','"navflag"'),n)+b('profile',i('fa-circle-user'),'Profile');
+  $('#nav').innerHTML=b('world',i('fa-globe'),'World')+b('continent',i(c.icon),c.name)+b('country',known?flagImg(g.cc).replace('"flag"','"navflag"'):i('fa-flag'),n)+b('profile',i('fa-circle-user'),'Profile');
 }
 function switchTab(t){
   if(t===current&&feeds[t]){if(scrollY>10)scrollTo({top:0,behavior:'smooth'});else buildFeed(t);return}
@@ -289,7 +290,7 @@ function switchTab(t){
   TABS.forEach(x=>$('#tab-'+x).hidden=x!==t);
   $$('.nb').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
   $('#fab').hidden=t==='profile';
-  $('#scopePill').textContent={world:'World',continent:CONTINENTS[user.cont].name,country:country(user.cc),profile:'Profile'}[t];
+  $('#scopePill').textContent=t==='world'?'World':t==='profile'?'Profile':t==='continent'?CONTINENTS[user.cont].name:country(user.cc);
   if(t==='profile')renderProfile();else if(!feeds[t])buildFeed(t);
   scrollTo(0,places[t]||0);
 }
@@ -308,6 +309,7 @@ function renderProfile(){
 
 function closeSheet(){$('#backdrop').classList.remove('open');$('#sheet').classList.remove('open')}
 function openComposer(quoteId){
+  if(!user)return openAuth();
   const q=quoteId&&posts[quoteId];
   $('#sheetBody').innerHTML=`<div class="sh"><button class="x" data-act="close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button><span>${q?'Write a quote':'New post'}</span><button class="btn" id="postBtn" disabled>Post</button></div>
     <div class="sbody"><textarea id="cText" maxlength="500" placeholder="${q?'Add your thoughts':"What's the update?"}"></textarea>${q?quoteHTML(q):''}<div class="count"><span id="cCount">0</span>/500</div></div>`;
@@ -366,6 +368,9 @@ async function savePost(card){
   finally{card.classList.remove('capturing')}
 }
 document.addEventListener('click',e=>{
+  if(e.target.closest('#onboard'))return;
+  // visitors: reading World is free, everything else asks them to sign up
+  if(!user&&e.target.closest('[data-tab]:not([data-tab="world"]),[data-act]:not([data-act="close"]),.post'))return openAuth();
   const t=e.target.closest('[data-tab]');
   if(t)return switchTab(t.dataset.tab);
   const b=e.target.closest('[data-act]'),post=e.target.closest('.post');
@@ -389,11 +394,13 @@ $('#backdrop').onclick=closeSheet;
 addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 
 function startApp(){
-  $('#onboard').hidden=true;renderNav();current='';switchTab('world');
-  if(hashId())showThread(hashId(),true);
+  $('#onboard').hidden=true;renderNav();for(const k in feeds)delete feeds[k];current='';switchTab('world');
+  if(user&&hashId())showThread(hashId(),true);
 }
+const openAuth=()=>{$('#onboard').hidden=false};
 function showAuth(cc){
-  $('#onboard').hidden=false;
+  $('#onboard').insertAdjacentHTML('beforeend','<button id="obClose" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>');
+  $('#obClose').onclick=()=>$('#onboard').hidden=true;
   let login=false;
   if(cc&&/^[A-Z]{2}$/.test(cc)&&cc!=='XX')$('#obDet').innerHTML=`${flagImg(cc)}<div><b>${esc(country(cc))}</b><span>Your flag shows beside your name.</span></div>`;
   else $('#obDet').hidden=true;
@@ -410,7 +417,7 @@ function showAuth(cc){
     $('#obGo').disabled=false;
   };
 }
-api('me').then(d=>{user=d.user;user?startApp():showAuth(d.cc)}).catch(e=>toast(e.message));
+api('me').then(d=>{user=d.user;geo=d;showAuth(d.cc);startApp()}).catch(e=>toast(e.message));
 </script>
 </body>
 </html>
