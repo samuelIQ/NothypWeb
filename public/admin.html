@@ -6,7 +6,16 @@ input,select,textarea,button{font:inherit;color:inherit;background:#1c1f24;borde
 textarea{width:100%;box-sizing:border-box;margin:8px 0}button{cursor:pointer}
 table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid #3a3f47}
 .row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #3a3f47;overflow-wrap:anywhere}
-</style></head><body>
+</style>
+
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="theme-color" content="#1c1f24">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="nothyp">
+
+</head><body>
 <h1>nothyp admin</h1>
 <section id="gate"><input id="key" type="password" placeholder="Admin key"> <button id="enter">Open</button> <span id="err"></span></section>
 <div id="panel" hidden>
