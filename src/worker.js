@@ -1,4 +1,25 @@
-import { createConnection } from 'mysql2/promise';
+// Small wrapper over D1: returns [rows] and expands IN (?) lists
+function wrap(d1) {
+  const prep = (sql, args = []) => {
+    let i = 0;
+    const flat = [];
+    const text = sql.replace(/\?/g, () => {
+      const a = args[i++];
+      if (Array.isArray(a)) { flat.push(...a); return a.map(() => '?').join(','); }
+      flat.push(a);
+      return '?';
+    });
+    return d1.prepare(text).bind(...flat);
+  };
+  return {
+    prep,
+    batch: list => d1.batch(list),
+    async query(sql, args) {
+      const r = await prep(sql, args).all();
+      return [/^\s*(SELECT|WITH)/i.test(sql) ? r.results : { insertId: r.meta.last_row_id }];
+    }
+  };
+}
 
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 const fail = (msg, status = 400) => json({ error: msg }, status);
@@ -40,7 +61,7 @@ const topCountry = where => `SELECT id, cont, score, ROW_NUMBER() OVER (PARTITIO
 async function feed(db, me, scope, offset, seed) {
   const page = 'LIMIT 20 OFFSET ?';
   let sql, args;
-  if (scope === 'country') { sql = `${JOIN} WHERE p.cc=? ORDER BY RAND(?), p.id ${page}`; args = [me.cc, seed, offset]; }
+  if (scope === 'country') { sql = `${JOIN} WHERE p.cc=? ORDER BY (p.id * CAST(? AS INTEGER)) % 2147483647, p.id ${page}`; args = [me.cc, seed, offset]; }
   else if (scope === 'mine') { sql = `${JOIN} WHERE p.user_id=? ORDER BY p.id DESC ${page}`; args = [me.id, offset]; }
   else if (scope === 'continent') {
     sql = `${JOIN} JOIN (${topCountry('WHERE cont=?')}) t ON t.id=p.id WHERE t.rc<=10 ORDER BY p.score DESC, p.id DESC ${page}`;
@@ -80,7 +101,7 @@ async function api(request, db, url) {
       const [r] = await db.query('INSERT INTO users (username,name,pass_hash,salt,cc,cont,created_at) VALUES (?,?,?,?,?,?,?)', [username, name, await hashPass(pass, salt), salt, cc, cont, Date.now()]);
       return startSession(db, { id: r.insertId, name, username, cc, cont });
     } catch (e) {
-      if (e.code === 'ER_DUP_ENTRY') return fail('That username is taken.');
+      if (String(e.message).includes('UNIQUE')) return fail('That username is taken.');
       throw e;
     }
   }
@@ -105,9 +126,10 @@ async function api(request, db, url) {
     const [recent] = await db.query('SELECT 1 FROM posts WHERE user_id=? AND created_at>?', [me.id, Date.now() - 5000]);
     if (recent.length) return fail('Wait a few seconds before posting again.', 429);
     if (parent && !(await db.query('SELECT 1 FROM posts WHERE id=?', [parent]))[0].length) return fail('That post no longer exists.', 404);
-    const [r] = await db.query('INSERT INTO posts (user_id,parent_id,cc,cont,body,created_at) VALUES (?,?,?,?,?,?)', [me.id, parent, me.cc, me.cont, text, Date.now()]);
-    if (parent) await db.query('UPDATE posts SET quotes=quotes+1 WHERE id=?', [parent]);
-    const [rows] = await db.query(`${JOIN} WHERE p.id=?`, [r.insertId]);
+    const writes = [db.prep('INSERT INTO posts (user_id,parent_id,cc,cont,body,created_at) VALUES (?,?,?,?,?,?)', [me.id, parent && Number(parent), me.cc, me.cont, text, Date.now()])];
+    if (parent) writes.push(db.prep('UPDATE posts SET quotes=quotes+1 WHERE id=?', [parent]));
+    const [r] = await db.batch(writes);
+    const [rows] = await db.query(`${JOIN} WHERE p.id=?`, [r.meta.last_row_id]);
     return json((await shape(db, rows, me))[0]);
   }
 
@@ -122,14 +144,12 @@ async function api(request, db, url) {
   if (!rows.length) return fail('Post not found', 404);
   if (sub === '/react' && method === 'POST') {
     const value = [1, -1].includes(body.value) ? body.value : 0;
-    await db.beginTransaction();
-    await db.query('SELECT id FROM posts WHERE id=? FOR UPDATE', [id]);
-    const [old] = await db.query('SELECT value FROM reactions WHERE user_id=? AND post_id=?', [me.id, id]);
-    const was = old[0]?.value || 0;
-    if (value) await db.query('REPLACE INTO reactions VALUES (?,?,?)', [me.id, id, value]);
-    else await db.query('DELETE FROM reactions WHERE user_id=? AND post_id=?', [me.id, id]);
-    await db.query('UPDATE posts SET likes=likes+?, dislikes=dislikes+? WHERE id=?', [(value === 1) - (was === 1), (value === -1) - (was === -1), id]);
-    await db.commit();
+    // one batch runs as one transaction; counts update before the reaction changes
+    const had = v => `IFNULL((SELECT value=${v} FROM reactions WHERE user_id=? AND post_id=?),0)`;
+    await db.batch([
+      db.prep(`UPDATE posts SET likes=likes+?-${had(1)}, dislikes=dislikes+?-${had(-1)} WHERE id=?`, [+(value === 1), me.id, id, +(value === -1), me.id, id, id]),
+      value ? db.prep('REPLACE INTO reactions VALUES (?,?,?)', [me.id, id, value]) : db.prep('DELETE FROM reactions WHERE user_id=? AND post_id=?', [me.id, id])
+    ]);
     const [after] = await db.query(`${JOIN} WHERE p.id=?`, [id]);
     return json((await shape(db, after, me))[0]);
   }
@@ -140,16 +160,11 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
-    let db;
     try {
-      const h = env.HYPERDRIVE;
-      db = await createConnection({ host: h.host, user: h.user, password: h.password, database: h.database, port: h.port, disableEval: true });
-      return await api(request, db, url);
+      return await api(request, wrap(env.DB), url);
     } catch (e) {
       console.error(e);
       return fail('Something went wrong. Try again.', 500);
-    } finally {
-      await db?.end().catch(() => {});
     }
   }
 };

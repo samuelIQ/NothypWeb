@@ -1,17 +1,11 @@
 # nothyp: going live
 
-## 1. Database
-Create a **MySQL 8** database that is reachable over the internet with TLS (a managed MySQL host).
-`localhost`-only databases will not work. Run `schema.sql` on it once.
+## 1. Create the database (Cloudflare D1)
+Dashboard > D1 SQL database > Create Database, name it `nothyp-db`.
+Open its Console, paste all of `schema.sql` and run it once.
 
-## 2. Hyperdrive (connects the Worker to MySQL)
-On a computer with Node.js:
-
-    npx wrangler login
-    npx wrangler hyperdrive create nothyp-db --connection-string="mysql://USER:PASSWORD@HOST:3306/DBNAME" --caching-disabled true
-
-Keep caching disabled, or new posts and likes will look stale.
-Copy the ID it prints into `wrangler.jsonc`. Never commit your database password.
+## 2. Connect it
+Copy the Database ID and paste it into `wrangler.jsonc` in place of `PASTE_YOUR_DATABASE_ID`.
 
 ## 3. GitHub
 Upload the contents of this folder (not the folder itself) to a new repository.
