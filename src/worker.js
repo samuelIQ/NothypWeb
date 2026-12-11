@@ -75,7 +75,52 @@ async function feed(db, me, scope, offset, seed) {
   return shape(db, rows, me);
 }
 
-async function api(request, db, url) {
+// Admin routes, protected by the ADMIN_KEY secret
+async function admin(request, db, url, path, body, env) {
+  const given = (request.headers.get('Authorization') || '').replace('Bearer ', '');
+  if (!env.ADMIN_KEY || env.ADMIN_KEY.length < 12 || (await sha(given)) !== (await sha(env.ADMIN_KEY))) return fail('Wrong admin key.', 403);
+  const q = async (sql, args) => (await db.query(sql, args))[0];
+  const id = Number(body.id) || 0, post = request.method === 'POST';
+  if (path === 'stats') return json({
+    users: await q('SELECT cc, cont, COUNT(*) n FROM users GROUP BY cc, cont'),
+    posts: await q('SELECT cc, cont, SUM(parent_id IS NULL) posts, SUM(parent_id IS NOT NULL) quotes FROM posts GROUP BY cc, cont')
+  });
+  if (path === 'users') return json(await q('SELECT u.id, u.username, u.cc, (SELECT COUNT(*) FROM posts p WHERE p.user_id=u.id) posts FROM users u WHERE instr(u.username, ?)>0 ORDER BY u.id DESC LIMIT 50', [(url.searchParams.get('q') || '').toLowerCase()]));
+  if (path === 'posts') {
+    const user = Number(url.searchParams.get('user')) || 0;
+    return json(await q('SELECT p.id, p.body, p.cc, p.parent_id, u.username FROM posts p JOIN users u ON u.id=p.user_id WHERE (?=0 OR p.user_id=?) AND instr(lower(p.body), ?)>0 ORDER BY p.id DESC LIMIT 50', [user, user, (url.searchParams.get('q') || '').toLowerCase()]));
+  }
+  if (path === 'announcements' && !post) return json(await q('SELECT * FROM announcements ORDER BY id DESC LIMIT 50'));
+  if (path === 'announcements') {
+    const scope = body.scope, text = String(body.text || '').trim();
+    const target = scope === 'world' ? '' : String(body.target || '');
+    if (!['world', 'continent', 'country'].includes(scope) || (scope !== 'world' && !/^[A-Z]{2}$/.test(target))) return fail('Choose who should see it.');
+    if (!text || text.length > 500) return fail('Write between 1 and 500 characters.');
+    await q('INSERT INTO announcements (scope,target,body,created_at) VALUES (?,?,?,?)', [scope, target, text, Date.now()]);
+    return json({});
+  }
+  if (post && path === 'delete-announcement') { await q('DELETE FROM announcements WHERE id=?', [id]); return json({}); }
+  if (post && path === 'delete-post') {
+    await db.batch([
+      db.prep('UPDATE posts SET quotes=quotes-1 WHERE id=(SELECT parent_id FROM posts WHERE id=?)', [id]),
+      db.prep('DELETE FROM posts WHERE id=?', [id])
+    ]);
+    return json({});
+  }
+  if (post && path === 'delete-user') {
+    const had = v => `(SELECT COUNT(*) FROM reactions r WHERE r.post_id=posts.id AND r.user_id=? AND r.value=${v})`;
+    // fix counts on other people's posts first, then the delete cascades
+    await db.batch([
+      db.prep(`UPDATE posts SET likes=likes-${had(1)}, dislikes=dislikes-${had(-1)} WHERE id IN (SELECT post_id FROM reactions WHERE user_id=?)`, [id, id, id]),
+      db.prep('UPDATE posts SET quotes=quotes-(SELECT COUNT(*) FROM posts c WHERE c.parent_id=posts.id AND c.user_id=?) WHERE id IN (SELECT parent_id FROM posts WHERE user_id=?)', [id, id]),
+      db.prep('DELETE FROM users WHERE id=?', [id])
+    ]);
+    return json({});
+  }
+  return fail('Not found', 404);
+}
+
+async function api(request, db, url, env) {
   const path = url.pathname.slice(5), method = request.method;
   let body = {};
   if (method === 'POST') {
@@ -83,6 +128,7 @@ async function api(request, db, url) {
     if (!request.headers.get('Content-Type')?.startsWith('application/json')) return fail('Bad request');
     body = (await request.json().catch(() => null)) || {};
   }
+  if (path.startsWith('admin/')) return admin(request, db, url, path.slice(6), body, env);
   const token = /(?:^|; )sid=([a-f0-9]{64})/.exec(request.headers.get('Cookie') || '')?.[1];
   const [found] = token ? await db.query('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?', [await sha(token), Date.now()]) : [[]];
   const me = found[0];
@@ -115,6 +161,11 @@ async function api(request, db, url) {
   if (path === 'logout' && method === 'POST') {
     await db.query('DELETE FROM sessions WHERE token_hash=?', [await sha(token)]);
     return json({}, 200, cookie('', 0));
+  }
+  if (path === 'announcements') {
+    const scope = url.searchParams.get('scope');
+    const target = scope === 'continent' ? me.cont : scope === 'country' ? me.cc : '';
+    return json((await db.query('SELECT body, created_at ts FROM announcements WHERE scope=? AND target=? ORDER BY id DESC LIMIT 3', [scope, target]))[0]);
   }
   const offset = Math.max(0, parseInt(url.searchParams.get('offset')) || 0);
   if (path === 'feed') return json(await feed(db, me, url.searchParams.get('scope'), offset, parseInt(url.searchParams.get('seed')) || 1));
@@ -160,7 +211,7 @@ export default {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     try {
-      return await api(request, wrap(env.DB), url);
+      return await api(request, wrap(env.DB), url, env);
     } catch (e) {
       console.error(e);
       return fail('Something went wrong. Try again.', 500);
