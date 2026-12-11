@@ -91,12 +91,11 @@ async function api(request, db, url) {
   if (path === 'me') return json({ user: publicUser(me) || null, cc: cc || null });
 
   if (path === 'signup' && method === 'POST') {
-    const name = String(body.name || '').trim(), username = String(body.username || '').trim().toLowerCase(), pass = String(body.password || '');
-    if (name.length < 2 || name.length > 40) return fail('Enter your full name.');
+    const username = String(body.username || '').trim().toLowerCase(), pass = String(body.password || '');
     if (!/^[a-z0-9_]{3,20}$/.test(username)) return fail('Username must be 3 to 20 letters, numbers or underscores.');
-    if (pass.length < 8 || pass.length > 100) return fail('Password must be at least 8 characters.');
+    if (pass.length < 5 || pass.length > 100) return fail('Password must be at least 5 characters.');
     if (!/^[A-Z]{2}$/.test(cc || '') || cc === 'XX' || !cont) return fail('We could not detect your country. Turn off VPN or Tor and try again.');
-    const salt = random(16);
+    const salt = random(16), name = username; // name column mirrors the username
     try {
       const [r] = await db.query('INSERT INTO users (username,name,pass_hash,salt,cc,cont,created_at) VALUES (?,?,?,?,?,?,?)', [username, name, await hashPass(pass, salt), salt, cc, cont, Date.now()]);
       return startSession(db, { id: r.insertId, name, username, cc, cont });
