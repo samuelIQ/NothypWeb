@@ -45,7 +45,7 @@ async function shape(db, rows, me) {
   const select = 'SELECT p.*, u.name, u.username FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id IN (?)';
   const parents = rows.map(r => r.parent_id).filter(Boolean);
   const [quoted] = parents.length ? await db.query(select, [parents]) : [[]];
-  const [mine] = await db.query('SELECT post_id, value FROM reactions WHERE user_id=? AND post_id IN (?)', [me.id, rows.map(r => r.id)]);
+  const [mine] = await db.query('SELECT post_id, value FROM reactions WHERE user_id=? AND post_id IN (?)', [me?.id || 0, rows.map(r => r.id)]);
   const base = r => ({ id: String(r.id), name: r.name, handle: r.username, cc: r.cc, text: r.body, ts: Number(r.created_at) });
   return rows.map(r => {
     const q = quoted.find(x => x.id === r.parent_id), v = mine.find(x => x.post_id === r.id)?.value;
@@ -134,7 +134,7 @@ async function api(request, db, url, env) {
   const me = found[0];
   const cc = request.cf?.country, cont = request.cf?.continent;
 
-  if (path === 'me') return json({ user: publicUser(me) || null, cc: cc || null });
+  if (path === 'me') return json({ user: publicUser(me) || null, cc: cc || null, cont: cont || null });
 
   if (path === 'signup' && method === 'POST') {
     const username = String(body.username || '').trim().toLowerCase(), pass = String(body.password || '');
@@ -156,7 +156,9 @@ async function api(request, db, url, env) {
     if (!u || (await hashPass(String(body.password || '').slice(0, 100), u.salt)) !== u.pass_hash) return fail('Wrong username or password.', 401);
     return startSession(db, u);
   }
-  if (!me) return fail('Please log in.', 401);
+  // visitors may only read the World feed and its announcements
+  const guestRead = method === 'GET' && (path === 'feed' || path === 'announcements') && url.searchParams.get('scope') === 'world';
+  if (!me && !guestRead) return fail('Please log in.', 401);
 
   if (path === 'logout' && method === 'POST') {
     await db.query('DELETE FROM sessions WHERE token_hash=?', [await sha(token)]);
