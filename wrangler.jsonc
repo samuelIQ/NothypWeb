@@ -3,6 +3,6 @@
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./public", "binding": "ASSETS" },
-  "d1_databases": [{ "binding": "DB", "database_name": "nothyp-db", "database_id": "PASTE_YOUR_DATABASE_ID" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "nothyp-db", "database_id": "1499d5f7-8aaa-4b5b-91cd-1a539ec7d7e4" }],
   "observability": { "enabled": true }
 }
