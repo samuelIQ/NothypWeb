@@ -186,11 +186,9 @@ body.quotes .qbar{bottom:0;padding-bottom:calc(9px + var(--safe-b))}
   <div class="ob">
     <div class="logo">nothyp</div>
     <h1>Talk in your country, your continent and the world.</h1>
-    <label class="signup" for="obName">Full name</label>
-    <input class="signup" id="obName" autocomplete="name" maxlength="40">
     <label for="obUser">Username</label>
     <input id="obUser" autocomplete="username" maxlength="20" autocapitalize="none">
-    <label for="obPass">Password (8 or more characters)</label>
+    <label for="obPass">Password (5 or more characters)</label>
     <input id="obPass" type="password" autocomplete="current-password" maxlength="100">
     <div class="det" id="obDet"></div>
     <div class="err" id="obErr"></div>
@@ -227,14 +225,13 @@ function actionsHTML(p){
   return b('like','Like',`fa-${p.myLike?'solid':'regular'} fa-thumbs-up`,fmt(p.likes),p.myLike)
     +b('dislike','Dislike',`fa-${p.myDislike?'solid':'regular'} fa-thumbs-down`,fmt(p.dislikes),p.myDislike)
     +b('comment','View quotes','fa-regular fa-comment',fmt(p.quotes))
-    +b('share','Copy post link','fa-solid fa-share-nodes')
     +b('save','Save as image','fa-regular fa-bookmark');
 }
-const quoteHTML=q=>`<div class="qt" data-q="${q.id}"><div class="qwho">${avatar('qav')}<b>${esc(q.name)}</b>${cty(q.cc)}<span class="qm">@${esc(q.handle)} · ${ago(q.ts)}</span></div><div class="qtxt">${esc(q.text)}</div></div>`;
+const quoteHTML=q=>`<div class="qt" data-q="${q.id}"><div class="qwho">${avatar('qav')}<b>${esc(q.handle)}</b>${cty(q.cc)}<span class="qm">${ago(q.ts)}</span></div><div class="qtxt">${esc(q.text)}</div></div>`;
 function cardHTML(p,o={}){
   posts[p.id]=p;
   return `<article class="post${o.focus?' focus':''}" data-id="${p.id}"><div class="row">${avatar('av')}<div class="main">
-    <div class="who"><span class="nm">${esc(p.name)}</span>${cty(p.cc)}</div><div class="meta">@${esc(p.handle)} · ${ago(p.ts)}</div>
+    <div class="who"><span class="nm">${esc(p.handle)}</span>${cty(p.cc)}</div><div class="meta">${ago(p.ts)}</div>
     <div class="txt">${esc(p.text)}</div>${!o.noEmbed&&p.quoted?quoteHTML(p.quoted):''}</div></div>
     <div class="actions">${actionsHTML(p)}</div><div class="wm">nothyp</div></article>`;
 }
@@ -284,7 +281,7 @@ function switchTab(t){
 const theme=()=>document.documentElement.dataset.theme==='black'?'black':'white';
 function renderProfile(){
   const tab=(k,l)=>`<button data-ptab="${k}" class="${ptab===k?'on':''}">${l}</button>`;
-  $('#tab-profile').innerHTML=`<div class="phead">${avatar('pav')}<div class="pname"><span>${esc(user.name)}</span>${cty(user.cc)}</div><div class="pmeta">@${esc(user.handle)}</div></div>
+  $('#tab-profile').innerHTML=`<div class="phead">${avatar('pav')}<div class="pname"><span>${esc(user.handle)}</span>${cty(user.cc)}</div></div>
     <div class="ptabs">${tab('posts','Posts')}${tab('settings','Settings')}</div><div id="pbody"></div>`;
   $$('[data-ptab]').forEach(b=>b.onclick=()=>{ptab=b.dataset.ptab;renderProfile()});
   if(ptab==='posts')return lazyList($('#pbody'),'feed?scope=mine&','No posts yet.');
@@ -392,7 +389,7 @@ function showAuth(cc){
   };
   $('#obGo').onclick=async()=>{
     $('#obGo').disabled=true;
-    try{user=(await api(login?'login':'signup',{name:$('#obName').value,username:$('#obUser').value,password:$('#obPass').value})).user;startApp()}
+    try{user=(await api(login?'login':'signup',{username:$('#obUser').value,password:$('#obPass').value})).user;startApp()}
     catch(e){$('#obErr').textContent=e.message}
     $('#obGo').disabled=false;
   };
