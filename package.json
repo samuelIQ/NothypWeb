@@ -1,7 +1,6 @@
 {
-  "name": "nothyp-api",
+  "name": "nothyp",
   "private": true,
   "scripts": { "deploy": "wrangler deploy" },
-  "dependencies": { "bcryptjs": "^2.4.3" },
   "devDependencies": { "wrangler": "^4.0.0" }
 }
