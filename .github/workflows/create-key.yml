@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   create:
@@ -35,11 +35,14 @@ jobs:
           base64 -w 0 lectarn.jks > KS_B64.txt
           7z a -p"$BACKUP_PASS" -mhe=on key-backup.7z lectarn.jks KS_PASS.txt KS_B64.txt > /dev/null
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: key-backup
-          path: ${{ runner.temp }}/key-backup.7z
-          retention-days: 1
+      # A draft release is visible only to people with write access to this repo
+      - name: Save backup to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create signing-key-backup "$RUNNER_TEMP/key-backup.7z" \
+            --repo "$GITHUB_REPOSITORY" --draft \
+            --title "Signing key backup" --notes "Encrypted. Keep this as a draft."
 
       - name: Save the repository secrets
         env:
