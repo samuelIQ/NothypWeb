@@ -1,0 +1,49 @@
+name: Create signing key (run once)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  create:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check setup
+        env:
+          EXISTING: ${{ secrets.KS_B64 }}
+          GH_TOKEN: ${{ secrets.SETUP_TOKEN }}
+          BACKUP_PASS: ${{ secrets.BACKUP_PASS }}
+        run: |
+          if [ -n "$EXISTING" ]; then echo "KS_B64 already exists. Stopping so your key is not replaced."; exit 1; fi
+          if [ -z "$GH_TOKEN" ]; then echo "Add the SETUP_TOKEN secret"; exit 1; fi
+          if [ ${#BACKUP_PASS} -lt 12 ]; then echo "Add a BACKUP_PASS secret of at least 12 characters"; exit 1; fi
+
+      - name: Create keystore and backup
+        env:
+          BACKUP_PASS: ${{ secrets.BACKUP_PASS }}
+        run: |
+          set -e
+          cd "$RUNNER_TEMP"
+          export PASS=$(openssl rand -hex 24)
+          echo "::add-mask::$PASS"
+          keytool -genkeypair -keystore lectarn.jks -alias lectarn \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass:env PASS -keypass:env PASS -dname "CN=nothyp"
+          printf '%s' "$PASS" > KS_PASS.txt
+          base64 -w 0 lectarn.jks > KS_B64.txt
+          7z a -p"$BACKUP_PASS" -mhe=on key-backup.7z lectarn.jks KS_PASS.txt KS_B64.txt > /dev/null
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: key-backup
+          path: ${{ runner.temp }}/key-backup.7z
+          retention-days: 1
+
+      - name: Save the repository secrets
+        env:
+          GH_TOKEN: ${{ secrets.SETUP_TOKEN }}
+        run: |
+          gh secret set KS_B64 --repo "$GITHUB_REPOSITORY" < "$RUNNER_TEMP/KS_B64.txt"
+          gh secret set KS_PASS --repo "$GITHUB_REPOSITORY" < "$RUNNER_TEMP/KS_PASS.txt"
