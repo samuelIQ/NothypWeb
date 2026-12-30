@@ -1,6 +1,7 @@
 ## About
 
 **nothyp** is a simple social app for talking in your country, your continent and the world. Your country is detected automatically when you sign up, and its flag shows beside your name.
+<img width="800" height="800" alt="1000451414" src="https://github.com/user-attachments/assets/c03976e6-adab-4fec-bc80-bebf41314ebe" />
 
 ### Features
 
