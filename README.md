@@ -1,25 +1,21 @@
-# nothyp: going live
+## About
 
-## 1. Create the database (Cloudflare D1)
-Dashboard > D1 SQL database > Create Database, name it `nothyp-db`.
-Open its Console, paste all of `schema.sql` and run it once.
+**nothyp** is a simple social app for talking in your country, your continent and the world. Your country is detected automatically when you sign up, and its flag shows beside your name.
 
-## 2. Connect it
-Copy the Database ID and paste it into `wrangler.jsonc` in place of `PASTE_YOUR_DATABASE_ID`.
+### Features
 
-## 3. GitHub
-Upload the contents of this folder (not the folder itself) to a new repository.
+- **World, Continent and Country feeds**, with top posts rising to the continent and world level
+- **Short posts** of up to 500 characters
+- **Quotes, likes and dislikes** to join the conversation
+- **Save any post as an image** to share it anywhere
+- **Four themes:** White, Dark, Blue and Black
+- **Announcements and an admin dashboard** for managing the community
+- Visitors can read the World feed without an account
 
-## 4. Cloudflare
-Workers & Pages > Create > Import a repository > choose the repo.
+### Built with
 
-- Worker name: `nothyp` (must match `wrangler.jsonc`)
-- Build command: leave empty
-- Deploy command: `npx wrangler deploy`
+HTML, CSS and JavaScript on **Cloudflare Workers**, with **Cloudflare D1** as the database. The Android and iOS apps are built with **Capacitor** through GitHub Actions.
 
-Every push to the main branch then redeploys. Add your domain under the Worker's Settings > Domains & Routes.
+### Download
 
-## 5. Before inviting people
-- Add a rate limiting rule for `/api/login` and `/api/signup` (Security settings of your domain).
-- Password hashing can exceed the Workers Free CPU limit. If signup fails with a CPU error, use Workers Paid.
-- Not included yet: delete/report posts, moderation, password reset.
+Get the latest Android APK or unsigned iOS IPA from the **Releases** section of this repo.
