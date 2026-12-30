@@ -19,3 +19,7 @@ HTML, CSS and JavaScript on **Cloudflare Workers**, with **Cloudflare D1** as th
 ### Download
 
 Get the latest Android APK or unsigned iOS IPA from the **Releases** section of this repo.
+<img width="720" height="1600" alt="1000407440" src="https://github.com/user-attachments/assets/2dc0d284-2cf7-466b-a6c8-ef647a39182f" />
+<img width="715" height="882" alt="1000442120" src="https://github.com/user-attachments/assets/db8807fc-394b-4817-9536-947d168445b1" />
+<img width="720" height="1600" alt="1000453188" src="https://github.com/user-attachments/assets/7a8430b6-9a65-4ae9-a7bb-afa2925ad2e2" />
+<img width="720" height="1600" alt="1000453189" src="https://github.com/user-attachments/assets/1e64b7af-7ae7-403d-b915-18931c624588" />
