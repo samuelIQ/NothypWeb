@@ -167,6 +167,16 @@ html[data-theme="blue"]{color-scheme:dark;--bg:#0d1117;--ink:#e6edf3;--mute:#8b9
 html[data-theme="blue"] .bottom{background:#161b22;box-shadow:0 -6px 20px rgba(0,0,0,.4)}
 html[data-theme="blue"] .nb.on .ic,html[data-theme="blue"] .fab,html[data-theme="blue"] .btn:not(.ghost){background:#1f6feb;color:#fff}
 #obClose{position:absolute;top:calc(12px + var(--safe-t));right:14px;width:40px;height:40px;border-radius:50%;background:var(--soft);font-size:18px}
+.nb{flex-direction:row;gap:7px;height:44px;margin:12px 2px;border-radius:22px}
+.nb .ic,.nb.on .ic{width:auto;height:auto;background:none;color:inherit}
+.nb .lbl{display:none;font-size:13px;max-width:none;min-width:0}
+.nb.on{flex:2.2;padding:0 10px;background:var(--ink);color:var(--bg)}
+.nb.on .lbl{display:block}
+html[data-theme="blue"] .nb.on{background:#1f6feb;color:#fff}
+html[data-theme="blue"] .nb.on .ic{background:none;color:inherit}
+
+.txt a,.qtxt a,.ann a{color:#1d9bf0;text-decoration:underline;overflow-wrap:anywhere}
+.ann p:first-child{margin-top:0}
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png">
@@ -219,6 +229,11 @@ const regions=new Intl.DisplayNames(['en'],{type:'region'});
 const country=cc=>regions.of(cc)||cc;
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const linkify=s=>String(s).split(/(https?:\/\/[^\s<>"]+|\bwww\.[^\s<>"]+)/gi).map((part,i)=>{
+  if(!(i%2))return esc(part);
+  const url=part.replace(/[.,!?;:)\]}']+$/,''),rest=part.slice(url.length);
+  return `<a href="${esc(/^www\./i.test(url)?'https://'+url:url)}" target="_blank" rel="noopener noreferrer nofollow ugc">${esc(url)}</a>${esc(rest)}`;
+}).join('');
 const fmt=n=>n>=1000?(n/1000).toFixed(n>=10000?0:1).replace('.0','')+'K':String(n);
 function ago(ts){const s=(Date.now()-ts)/1000;if(s<60)return'just now';if(s<3600)return Math.floor(s/60)+'m ago';if(s<86400)return Math.floor(s/3600)+'h ago';if(s<604800)return Math.floor(s/86400)+'d ago';return new Date(ts).toLocaleDateString(undefined,{day:'numeric',month:'short'})}
 let toastT;
@@ -243,12 +258,12 @@ function actionsHTML(p){
     +b('comment','View quotes','fa-regular fa-comment',fmt(p.quotes))
     +b('save','Save as image','fa-regular fa-bookmark');
 }
-const quoteHTML=q=>`<div class="qt" data-q="${q.id}"><div class="qwho">${avatar('qav')}<b>${esc(q.handle)}</b>${cty(q.cc)}<span class="qm">${ago(q.ts)}</span></div><div class="qtxt">${esc(q.text)}</div></div>`;
+const quoteHTML=q=>`<div class="qt" data-q="${q.id}"><div class="qwho">${avatar('qav')}<b>${esc(q.handle)}</b>${cty(q.cc)}<span class="qm">${ago(q.ts)}</span></div><div class="qtxt">${linkify(q.text)}</div></div>`;
 function cardHTML(p,o={}){
   posts[p.id]=p;
   return `<article class="post${o.focus?' focus':''}" data-id="${p.id}"><div class="row">${avatar('av')}<div class="main">
     <div class="who"><span class="nm">${esc(p.handle)}</span>${cty(p.cc)}</div><div class="meta">${ago(p.ts)}</div>
-    <div class="txt">${esc(p.text)}</div>${!o.noEmbed&&p.quoted?quoteHTML(p.quoted):''}</div></div>
+    <div class="txt">${linkify(p.text)}</div>${!o.noEmbed&&p.quoted?quoteHTML(p.quoted):''}</div></div>
     <div class="actions">${actionsHTML(p)}</div><div class="wm">nothyp</div></article>`;
 }
 const refresh=id=>$$(`.post[data-id="${id}"] .actions`).forEach(a=>a.innerHTML=actionsHTML(posts[id]));
@@ -275,7 +290,7 @@ function lazyList(el,path,empty,o){
 function buildFeed(s){
   feeds[s]=true;
   lazyList($('#tab-'+s),`feed?scope=${s}&seed=${Math.floor(Math.random()*1e9)}&`,'No posts yet. Tap + to write one.');
-  api('announcements?scope='+s).then(list=>$('#tab-'+s).insertAdjacentHTML('afterbegin',list.map(a=>`<div class="ann"><b><i class="fa-solid fa-bullhorn"></i> Announcement</b><p>${esc(a.body)}</p><small>${ago(a.ts)}</small></div>`).join(''))).catch(()=>{});
+  api('announcements?scope='+s).then(list=>$('#tab-'+s).insertAdjacentHTML('afterbegin',list.map(a=>`<div class="ann"><p>${linkify(a.body)}</p><small>${ago(a.ts)}</small></div>`).join(''))).catch(()=>{});
 }
 
 function renderNav(){
@@ -369,6 +384,7 @@ async function savePost(card){
 }
 document.addEventListener('click',e=>{
   if(e.target.closest('#onboard'))return;
+  if(e.target.closest('a'))return;
   // visitors: reading World is free, everything else asks them to sign up
   if(!user&&e.target.closest('[data-tab]:not([data-tab="world"]),[data-act]:not([data-act="close"]),.post'))return openAuth();
   const t=e.target.closest('[data-tab]');

@@ -15,6 +15,7 @@ input,select,textarea{font:inherit;color:inherit;background:var(--bg);border:1px
 textarea{width:100%;margin:10px 0}
 button{font:inherit;font-weight:700;cursor:pointer;color:var(--bg);background:var(--ink);border:0;border-radius:22px;padding:9px 16px}
 button i{margin-right:6px}
+button[aria-label] i{margin:0}
 .find{display:flex;gap:8px}.find input{flex:1;min-width:0}
 .ghost,button[data-view],button[data-del]{background:transparent;color:var(--ink);border:1px solid var(--line);padding:7px 12px}
 button[data-del]{color:#e5484d}
@@ -24,23 +25,25 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px 4px;
 #totals{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
 .stat{background:var(--card);border-radius:18px;padding:14px;color:var(--mute);font-size:13px}.stat b{display:block;font-size:26px;color:var(--ink)}.stat i{font-size:18px;color:var(--ink)}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--bg);border-radius:26px 26px 0 0;border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(0,0,0,.12);padding:8px 6px calc(8px + env(safe-area-inset-bottom));z-index:3}
-nav button{flex:1;background:none;color:var(--mute);padding:0;font-size:11px}
-nav i{display:block;width:54px;height:32px;line-height:32px;margin:0 auto 3px;border-radius:16px;font-size:17px}
-nav .on{color:var(--ink)}nav .on i{background:var(--ink);color:var(--bg)}
+nav button{flex:1;display:flex;justify-content:center;align-items:center;gap:8px;height:44px;padding:0;border-radius:22px;background:none;color:var(--mute);font-size:13px}
+nav button i{margin:0;font-size:18px}
+nav button span{display:none}
+nav button.on{flex:2;background:var(--ink);color:var(--bg)}
+nav button.on span{display:inline}
 #gate{max-width:360px;margin:15vh auto;display:grid;gap:12px;text-align:center}#gate>i{font-size:38px}
 </style></head><body>
-<header><span><i class="fa-solid fa-shield-halved"></i> nothyp admin</span><button class="ghost" id="mode" aria-label="Switch theme"><i class="fa-solid fa-circle-half-stroke"></i>Theme</button></header>
+<header><span><i class="fa-solid fa-shield-halved"></i> nothyp admin</span><button class="ghost" id="mode" aria-label="Switch theme" title="Switch theme"><i class="fa-solid fa-circle-half-stroke"></i></button></header>
 <main>
-<div id="gate"><i class="fa-solid fa-lock"></i><input id="key" type="password" placeholder="Admin key"><button id="enter"><i class="fa-solid fa-right-to-bracket"></i>Open</button><span id="err"></span></div>
+<div id="gate"><i class="fa-solid fa-lock"></i><input id="key" type="password" placeholder="Admin key"><button id="enter" aria-label="Open" title="Open"><i class="fa-solid fa-right-to-bracket"></i></button><span id="err"></span></div>
 <div id="panel" hidden>
 <div data-page="over"><div id="totals"></div><section><h2><i class="fa-solid fa-earth-africa"></i>By continent</h2><table id="conts"></table></section><section><h2><i class="fa-solid fa-flag"></i>By country</h2><table id="countries"></table></section></div>
 <div data-page="ann" hidden><section><h2><i class="fa-solid fa-bullhorn"></i>New announcement</h2><select id="scope"><option value="world">World</option><option value="continent">Continent</option><option value="country">Country</option></select> <select id="target" hidden></select>
-<textarea id="text" maxlength="500" rows="4" placeholder="Message"></textarea><button id="send"><i class="fa-solid fa-paper-plane"></i>Post</button></section><section><h2><i class="fa-solid fa-clock-rotate-left"></i>Posted</h2><div id="anns"></div></section></div>
+<textarea id="text" maxlength="500" rows="4" placeholder="Message"></textarea><button id="send" aria-label="Post announcement" title="Post"><i class="fa-solid fa-paper-plane"></i></button></section><section><h2><i class="fa-solid fa-clock-rotate-left"></i>Posted</h2><div id="anns"></div></section></div>
 <div data-page="usr" hidden><section><div class="find"><input id="uq" placeholder="Search username"><button id="ufind" aria-label="Search"><i class="fa-solid fa-magnifying-glass"></i></button></div><div id="users"></div></section></div>
 <div data-page="pst" hidden><section><div class="find"><input id="pq" placeholder="Search post text"><button id="pfind" aria-label="Search"><i class="fa-solid fa-magnifying-glass"></i></button></div><div id="posts"></div></section></div>
 </div>
 </main>
-<nav id="nav" hidden><button data-go="over" class="on"><i class="fa-solid fa-chart-simple"></i>Overview</button><button data-go="ann" class=""><i class="fa-solid fa-bullhorn"></i>Announce</button><button data-go="usr" class=""><i class="fa-solid fa-users"></i>Users</button><button data-go="pst" class=""><i class="fa-solid fa-comments"></i>Posts</button></nav>
+<nav id="nav" hidden><button data-go="over" class="on" aria-label="Overview"><i class="fa-solid fa-chart-simple"></i><span>Overview</span></button><button data-go="ann" aria-label="Announce"><i class="fa-solid fa-bullhorn"></i><span>Announce</span></button><button data-go="usr" aria-label="Users"><i class="fa-solid fa-users"></i><span>Users</span></button><button data-go="pst" aria-label="Posts"><i class="fa-solid fa-comments"></i><span>Posts</span></button></nav>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -52,7 +55,7 @@ async function api(path,body){
   const d=await r.json();if(!r.ok)throw new Error(d.error);return d;
 }
 const run=f=>async()=>{try{await f()}catch(e){alert(e.message)}};
-const del=(action,id,label)=>`<button data-del="${action}" data-id="${id}" data-label="${esc(label)}">Delete</button>`;
+const del=(action,id,label)=>`<button data-del="${action}" data-id="${id}" data-label="${esc(label)}" aria-label="Delete" title="Delete"><i class="fa-solid fa-trash"></i></button>`;
 async function stats(){
   const d=await api('stats'),by={cc:{},cont:{}},all={users:0,posts:0,quotes:0};
   const addTo=(r,k,n)=>{for(const g of ['cc','cont']){const x=by[g][r[g]]||(by[g][r[g]]={users:0,posts:0,quotes:0});x[k]+=n}all[k]+=n};
@@ -62,12 +65,17 @@ async function stats(){
   const table=(g,label)=>'<tr><th></th><th>Users</th><th>Posts</th><th>Quotes</th></tr>'+Object.entries(by[g]).sort((a,b)=>b[1].users-a[1].users).map(([k,v])=>`<tr><td>${esc(label(k))}</td><td>${v.users}</td><td>${v.posts}</td><td>${v.quotes}</td></tr>`).join('');
   $('#conts').innerHTML=table('cont',k=>CONT[k]||k);$('#countries').innerHTML=table('cc',country);
 }
+let viewing=0;
 async function users(){
-  const d=await api('users?q='+encodeURIComponent($('#uq').value.trim()));
-  $('#users').innerHTML=d.map(u=>`<div class="row"><span><b>${esc(u.username)}</b> · ${esc(country(u.cc))} · ${u.posts} posts and quotes</span><span><button data-view="${u.id}">View</button> ${del('delete-user',u.id,'user '+u.username)}</span></div>`).join('')||'<p>No users found.</p>';
+  const q=$('#uq').value.trim();
+  if(!q){$('#users').innerHTML='<p>Search for a username.</p>';return}
+  const d=await api('users?q='+encodeURIComponent(q));
+  $('#users').innerHTML=d.map(u=>`<div class="row"><span><b>${esc(u.username)}</b> · ${esc(country(u.cc))} · ${u.posts} posts and quotes</span><span><button class="ghost" data-view="${u.id}" aria-label="View posts" title="View posts"><i class="fa-solid fa-eye"></i></button> ${del('delete-user',u.id,'user '+u.username)}</span></div>`).join('')||'<p>No users found.</p>';
 }
-async function posts(user=0){
-  const d=await api(`posts?user=${user}&q=`+encodeURIComponent($('#pq').value.trim()));
+async function posts(){
+  const q=$('#pq').value.trim();
+  if(!q&&!viewing){$('#posts').innerHTML='<p>Search for a word in a post.</p>';return}
+  const d=await api(`posts?user=${viewing}&q=`+encodeURIComponent(q));
   $('#posts').innerHTML=d.map(p=>`<div class="row"><span><b>${esc(p.username)}</b> · ${esc(country(p.cc))}${p.parent_id?' · quote':''}<br>${esc(p.body)}</span>${del('delete-post',p.id,'this post')}</div>`).join('')||'<p>No posts found.</p>';
 }
 async function anns(){
@@ -86,7 +94,7 @@ $('#enter').onclick=async()=>{
   try{await stats();$('#gate').hidden=true;$('#panel').hidden=false;$('#nav').hidden=false;run(users)();run(()=>posts())();run(anns)()}catch(e){$('#err').textContent=e.message}
 };
 $('#send').onclick=run(async()=>{await api('announcements',{scope:$('#scope').value,target:$('#target').value,text:$('#text').value});$('#text').value='';await anns()});
-$('#ufind').onclick=run(users);$('#pfind').onclick=run(()=>posts());
+$('#ufind').onclick=run(users);$('#pfind').onclick=run(()=>{viewing=0;return posts()});
 function go(page){
   document.querySelectorAll('[data-page]').forEach(x=>x.hidden=x.dataset.page!==page);
   document.querySelectorAll('[data-go]').forEach(x=>x.classList.toggle('on',x.dataset.go===page));
@@ -96,7 +104,7 @@ $('#mode').onclick=()=>{const r=document.documentElement,t=r.dataset.theme==='bl
 document.addEventListener('click',run(async()=>{
   const b=event.target.closest('button');if(!b)return;
   if(b.dataset.go)return go(b.dataset.go);
-  if(b.dataset.view){go('pst');return posts(b.dataset.view)}
+  if(b.dataset.view){viewing=b.dataset.view;$('#pq').value='';go('pst');return posts()}
   if(b.dataset.del&&confirm('Delete '+b.dataset.label+'? This cannot be undone.')){await api(b.dataset.del,{id:b.dataset.id});await Promise.all([stats(),users(),posts(),anns()])}
 }));
 </script></body></html>

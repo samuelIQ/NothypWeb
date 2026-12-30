@@ -85,10 +85,16 @@ async function admin(request, db, url, path, body, env) {
     users: await q('SELECT cc, cont, COUNT(*) n FROM users GROUP BY cc, cont'),
     posts: await q('SELECT cc, cont, SUM(parent_id IS NULL) posts, SUM(parent_id IS NOT NULL) quotes FROM posts GROUP BY cc, cont')
   });
-  if (path === 'users') return json(await q('SELECT u.id, u.username, u.cc, (SELECT COUNT(*) FROM posts p WHERE p.user_id=u.id) posts FROM users u WHERE instr(u.username, ?)>0 ORDER BY u.id DESC LIMIT 50', [(url.searchParams.get('q') || '').toLowerCase()]));
+  if (path === 'users') {
+    const term = (url.searchParams.get('q') || '').trim().toLowerCase();
+    if (!term) return json([]);
+    return json(await q('SELECT u.id, u.username, u.cc, (SELECT COUNT(*) FROM posts p WHERE p.user_id=u.id) posts FROM users u WHERE instr(u.username, ?)>0 ORDER BY u.id DESC LIMIT 50', [term]));
+  }
   if (path === 'posts') {
     const user = Number(url.searchParams.get('user')) || 0;
-    return json(await q('SELECT p.id, p.body, p.cc, p.parent_id, u.username FROM posts p JOIN users u ON u.id=p.user_id WHERE (?=0 OR p.user_id=?) AND instr(lower(p.body), ?)>0 ORDER BY p.id DESC LIMIT 50', [user, user, (url.searchParams.get('q') || '').toLowerCase()]));
+    const term = (url.searchParams.get('q') || '').trim().toLowerCase();
+    if (!user && !term) return json([]);
+    return json(await q('SELECT p.id, p.body, p.cc, p.parent_id, u.username FROM posts p JOIN users u ON u.id=p.user_id WHERE (?=0 OR p.user_id=?) AND instr(lower(p.body), ?)>0 ORDER BY p.id DESC LIMIT 50', [user, user, term]));
   }
   if (path === 'announcements' && !post) return json(await q('SELECT * FROM announcements ORDER BY id DESC LIMIT 50'));
   if (path === 'announcements') {
