@@ -31,7 +31,7 @@ async function hashPass(pass, salt) {
   return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 100000 }, key, 256));
 }
 const cookie = (v, age) => ({ 'Set-Cookie': `sid=${v}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${age}` });
-const publicUser = u => u && { name: u.name, handle: u.username, cc: u.cc, cont: u.cont };
+const publicUser = u => u && { name: u.name, handle: u.username, cc: u.cc, cont: u.cont, emoji: u.emoji };
 
 async function startSession(db, user) {
   const token = random(32), age = 60 * 60 * 24 * 30;
@@ -42,18 +42,18 @@ async function startSession(db, user) {
 // Shapes rows for the app, with the quoted post and this user's reaction
 async function shape(db, rows, me) {
   if (!rows.length) return [];
-  const select = 'SELECT p.*, u.name, u.username FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id IN (?)';
+  const select = 'SELECT p.*, u.name, u.username, u.emoji FROM posts p JOIN users u ON u.id=p.user_id WHERE p.id IN (?)';
   const parents = rows.map(r => r.parent_id).filter(Boolean);
   const [quoted] = parents.length ? await db.query(select, [parents]) : [[]];
   const [mine] = await db.query('SELECT post_id, value FROM reactions WHERE user_id=? AND post_id IN (?)', [me?.id || 0, rows.map(r => r.id)]);
-  const base = r => ({ id: String(r.id), name: r.name, handle: r.username, cc: r.cc, text: r.body, ts: Number(r.created_at) });
+  const base = r => ({ id: String(r.id), name: r.name, handle: r.username, cc: r.cc, emoji: r.emoji, text: r.body, ts: Number(r.created_at) });
   return rows.map(r => {
     const q = quoted.find(x => x.id === r.parent_id), v = mine.find(x => x.post_id === r.id)?.value;
     return { ...base(r), likes: r.likes, dislikes: r.dislikes, quotes: r.quotes, quoted: q ? base(q) : null, myLike: v === 1, myDislike: v === -1 };
   });
 }
 
-const JOIN = 'SELECT p.*, u.name, u.username FROM posts p JOIN users u ON u.id=p.user_id';
+const JOIN = 'SELECT p.*, u.name, u.username, u.emoji FROM posts p JOIN users u ON u.id=p.user_id';
 const BEST = 'ORDER BY score DESC, id DESC';
 // top 10 posts of every country
 const topCountry = where => `SELECT id, cont, score, ROW_NUMBER() OVER (PARTITION BY cc ${BEST}) rc FROM posts ${where}`;
@@ -180,14 +180,20 @@ async function api(request, db, url, env) {
   if (path === 'search-users' && method === 'GET') {
     const q = (url.searchParams.get('q') || '').trim().slice(0, 50);
     if (!q) return json([]);
-    const [rows] = await db.query('SELECT username AS handle, cc FROM users WHERE instr(username, lower(?))>0 ORDER BY instr(username, lower(?)), username LIMIT 20 OFFSET ?', [q, q, offset]);
+    const [rows] = await db.query('SELECT username AS handle, cc, emoji FROM users WHERE instr(username, lower(?))>0 ORDER BY instr(username, lower(?)), username LIMIT 20 OFFSET ?', [q, q, offset]);
     return json(rows);
   }
   if (path === 'user-posts' && method === 'GET') {
     const [rows] = await db.query(`${JOIN} WHERE u.username=? ORDER BY p.id DESC LIMIT 20 OFFSET ?`, [url.searchParams.get('name') || '', offset]);
     return json(await shape(db, rows, me));
   }
-  
+  if (path === 'emoji' && method === 'POST') {
+    const emoji = String(body.emoji || '').trim();
+    if (emoji && !/^\p{RGI_Emoji}$/v.test(emoji)) return fail('Choose one emoji only.');
+    await db.query('UPDATE users SET emoji=? WHERE id=?', [emoji || null, me.id]);
+    return json({ emoji });
+  }
+
   if (path === 'posts' && method === 'POST') {
     const text = String(body.text || '').trim(), parent = /^\d+$/.test(body.quoteId) ? body.quoteId : null;
     if (!text || text.length > 500) return fail('Write between 1 and 500 characters.');
