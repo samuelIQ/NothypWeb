@@ -187,6 +187,11 @@ async function api(request, db, url, env) {
     const [rows] = await db.query(`${JOIN} WHERE u.username=? ORDER BY p.id DESC LIMIT 20 OFFSET ?`, [url.searchParams.get('name') || '', offset]);
     return json(await shape(db, rows, me));
   }
+  // other people's quotes of my posts and quotes, newest first
+  if (path === 'replies' && method === 'GET') {
+    const [rows] = await db.query(`${JOIN} JOIN posts parent ON parent.id=p.parent_id WHERE parent.user_id=? AND p.user_id<>? ORDER BY p.id DESC LIMIT 20 OFFSET ?`, [me.id, me.id, offset]);
+    return json(await shape(db, rows, me));
+  }
   if (path === 'emoji' && method === 'POST') {
     const emoji = String(body.emoji || '').trim();
     if (emoji && !/^\p{RGI_Emoji}$/v.test(emoji)) return fail('Choose one emoji only.');
