@@ -15,19 +15,15 @@ body.searching:not(.quotes) #results{display:block!important}
 #findTabs button{padding:7px 16px;border-radius:20px;font-weight:700;color:var(--mute)}
 #findTabs button.on{background:var(--ink);color:var(--bg)}
 #resList .cm{align-items:center;width:100%;padding:12px 15px;text-align:left}
-body.person #findTabs,body.person #resList,body.person #search,#person{display:none}
-body.person #person{display:block}
-body.person:not(.quotes) #header .brand{display:block}
-#person .back{padding:14px 16px;border-bottom:1px solid var(--line);width:100%}
 </style>`);
 
   $('#scopePill').insertAdjacentHTML('beforebegin', '<input id="search" type="search" maxlength="50" placeholder="Search" aria-label="Search posts and usernames" autocomplete="off" enterkeyhint="search">');
   $('main').insertAdjacentHTML('beforeend', `<div id="results">
     <div id="findTabs"><button data-find="users">Users</button><button data-find="posts" class="on">Posts</button></div>
-    <div id="resList"></div><div id="person"></div></div>`);
+    <div id="resList"></div></div>`);
 
   const input = $('#search');
-  let timer, feedY = 0, mode = 'posts', listY = 0;
+  let timer, feedY = 0, mode = 'posts';
   const searching = () => document.body.classList.contains('searching');
 
   function run() {
@@ -43,36 +39,8 @@ body.person:not(.quotes) #header .brand{display:block}
     else lazyList(list, 'search?' + query, 'No matching posts.');
   }
 
-  const userRow = u => `<button class="cm" data-user="${esc(u.handle)}" data-cc="${esc(u.cc)}">${avatar('av')}<span class="who"><span class="nm">${esc(u.handle)}</span>${cty(u.cc)}</span></button>`;
+  const userRow = u => `<button class="cm" data-user="${esc(u.handle)}" data-cc="${esc(u.cc)}" data-emoji="${esc(u.emoji || '')}">${avatar('av', u)}<span class="who"><span class="nm">${esc(u.handle)}</span>${cty(u.cc)}</span></button>`;
 
-  function openPerson(name, cc) {
-    listY = scrollY;
-    history.pushState({ person: 1 }, '', '#user-' + name);
-    document.body.classList.add('person');
-    $('#person').innerHTML = `<button class="back"><i class="fa-solid fa-arrow-left"></i>Back</button>
-      <div class="phead">${avatar('pav')}<div class="pname"><span>${esc(name)}</span>${cty(cc)}</div></div>
-      <div class="ptabs"><button class="on">Posts</button></div><div></div>`;
-    $('#person .back').onclick = () => history.back();
-    lazyList($('#person').lastElementChild, 'user-posts?name=' + encodeURIComponent(name) + '&', 'No posts yet.');
-    scrollTo(0, 0);
-  }
-
-  function closePerson() {
-    document.body.classList.remove('person');
-    $('#person').replaceChildren();
-  }
-
-  $('#resList').addEventListener('click', e => {
-    const row = e.target.closest('[data-user]');
-    if (row) openPerson(row.dataset.user, row.dataset.cc);
-  });
-  // the phone or browser back button leaves the profile
-  addEventListener('popstate', () => {
-    if (document.body.classList.contains('person') && !hashId() && !history.state?.person) {
-      closePerson();
-      requestAnimationFrame(() => scrollTo(0, listY));
-    }
-  });
 
   // users load 20 at a time, like posts
   function userList(el, query) {
@@ -103,8 +71,6 @@ body.person:not(.quotes) #header .brand{display:block}
   function clear() {
     clearTimeout(timer);
     input.value = '';
-    closePerson();
-    if (history.state?.person) history.replaceState(null, '', '/');
     if (!searching()) return;
     document.body.classList.remove('searching');
     $('#resList').replaceChildren();
