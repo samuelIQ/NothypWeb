@@ -5,7 +5,7 @@ on:
     inputs:
       version:
         description: App version
-        default: "1.0.0"
+        default: "1.0.1"
   push:
     branches: [main]
     # The app loads the live website, so web changes don't need a rebuild
@@ -20,7 +20,7 @@ env:
   APP_NAME: nothyp
   APP_ID: com.samueliq.nothyp   # never change this after people install the app
   APP_URL: ${{ vars.APP_URL }}  # your live website, set in repo variables
-  VERSION: ${{ inputs.version || '1.0.0' }}
+  VERSION: ${{ inputs.version || '1.0.1' }}
   ICON_BG: "#ffffff"            # colour behind the logo
   KEY_ALIAS: lectarn            # alias inside your keystore
 
@@ -52,7 +52,7 @@ jobs:
           cp asset/nothyp.png app/assets/logo.png
           cd app
           echo '{"name":"nothyp-app","private":true}' > package.json
-          npm install @capacitor/core@8 @capacitor/app@8 @capacitor/android@8 @capacitor/ios@8
+          npm install @capacitor/core@8 @capacitor/app@8 @capacitor/android@8 @capacitor/ios@8 @capacitor-community/media@9
           npm install -D @capacitor/cli@8 @capacitor/assets@3
 
           cat > capacitor.config.json <<EOF
@@ -135,6 +135,13 @@ jobs:
           npx cap add ios
           npx capacitor-assets generate --ios --iconBackgroundColor "$ICON_BG" --iconBackgroundColorDark "$ICON_BG" --splashBackgroundColor "$ICON_BG" --splashBackgroundColorDark "$ICON_BG"
           npx cap sync ios
+
+      - name: Allow saving to Photos
+        working-directory: app
+        run: |
+          for k in NSPhotoLibraryAddUsageDescription NSPhotoLibraryUsageDescription; do
+            /usr/libexec/PlistBuddy -c "Add :$k string Save posts to your photos" ios/App/App/Info.plist
+          done
 
       - name: Build unsigned IPA
         working-directory: app
