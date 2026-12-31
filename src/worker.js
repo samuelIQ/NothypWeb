@@ -171,7 +171,13 @@ async function api(request, db, url, env) {
   }
   const offset = Math.max(0, parseInt(url.searchParams.get('offset')) || 0);
   if (path === 'feed') return json(await feed(db, me, url.searchParams.get('scope'), offset, parseInt(url.searchParams.get('seed')) || 1));
-
+  if (path === 'search' && method === 'GET') {
+    const q = (url.searchParams.get('q') || '').trim().slice(0, 50);
+    if (!q) return json([]);
+    const [rows] = await db.query(`${JOIN} WHERE instr(lower(p.body), lower(?))>0 OR instr(u.username, lower(?))>0 ORDER BY p.id DESC LIMIT 20 OFFSET ?`, [q, q, offset]);
+    return json(await shape(db, rows, me));
+  }
+  
   if (path === 'posts' && method === 'POST') {
     const text = String(body.text || '').trim(), parent = /^\d+$/.test(body.quoteId) ? body.quoteId : null;
     if (!text || text.length > 500) return fail('Write between 1 and 500 characters.');
