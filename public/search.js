@@ -4,24 +4,30 @@
 #search{flex:1;min-width:0;height:36px;padding:0 14px;border:1px solid var(--line);border-radius:20px;background:var(--soft);color:var(--ink);font:inherit;font-size:16px}
 body.quotes #search,body:has(#tab-profile:not([hidden])) #search{display:none}
 /* more room while searching */
-body:not(.quotes) #header:has(#search:focus) :is(.brand,.scope-pill),
-body.searching:not(.quotes) #header :is(.brand,.scope-pill){display:none}
+body:not(.quotes) #header:has(#search:focus) .brand,
+body.searching:not(.quotes) #header .brand{display:none}
+/* no tab tag in the top bar */
+#scopePill{display:none}
 body.searching main>.tab,body.searching #fab,#results,body.quotes #results{display:none!important}
 body.searching:not(.quotes) #results{display:block!important}
 /* floating tabs, only as wide as their text */
 #findTabs{position:sticky;top:calc(var(--head) + var(--safe-t) + 8px);z-index:10;display:flex;gap:4px;width:max-content;margin:10px 14px;padding:4px;background:var(--bg);border:1px solid var(--line);border-radius:24px;box-shadow:0 6px 18px rgba(0,0,0,.14)}
 #findTabs button{padding:7px 16px;border-radius:20px;font-weight:700;color:var(--mute)}
 #findTabs button.on{background:var(--ink);color:var(--bg)}
-#resList .cm{align-items:center;padding:12px 15px}
+#resList .cm{align-items:center;width:100%;padding:12px 15px;text-align:left}
+body.person #findTabs,body.person #resList,body.person #search,#person{display:none}
+body.person #person{display:block}
+body.person:not(.quotes) #header .brand{display:block}
+#person .back{padding:14px 16px;border-bottom:1px solid var(--line);width:100%}
 </style>`);
 
   $('#scopePill').insertAdjacentHTML('beforebegin', '<input id="search" type="search" maxlength="50" placeholder="Search" aria-label="Search posts and usernames" autocomplete="off" enterkeyhint="search">');
   $('main').insertAdjacentHTML('beforeend', `<div id="results">
     <div id="findTabs"><button data-find="users">Users</button><button data-find="posts" class="on">Posts</button></div>
-    <div id="resList"></div></div>`);
+    <div id="resList"></div><div id="person"></div></div>`);
 
   const input = $('#search');
-  let timer, feedY = 0, mode = 'posts';
+  let timer, feedY = 0, mode = 'posts', listY = 0;
   const searching = () => document.body.classList.contains('searching');
 
   function run() {
@@ -37,7 +43,36 @@ body.searching:not(.quotes) #results{display:block!important}
     else lazyList(list, 'search?' + query, 'No matching posts.');
   }
 
-  const userRow = u => `<div class="cm">${avatar('av')}<div class="who"><span class="nm">${esc(u.handle)}</span>${cty(u.cc)}</div></div>`;
+  const userRow = u => `<button class="cm" data-user="${esc(u.handle)}" data-cc="${esc(u.cc)}">${avatar('av')}<span class="who"><span class="nm">${esc(u.handle)}</span>${cty(u.cc)}</span></button>`;
+
+  function openPerson(name, cc) {
+    listY = scrollY;
+    history.pushState({ person: 1 }, '', '#user-' + name);
+    document.body.classList.add('person');
+    $('#person').innerHTML = `<button class="back"><i class="fa-solid fa-arrow-left"></i>Back</button>
+      <div class="phead">${avatar('pav')}<div class="pname"><span>${esc(name)}</span>${cty(cc)}</div></div>
+      <div class="ptabs"><button class="on">Posts</button></div><div></div>`;
+    $('#person .back').onclick = () => history.back();
+    lazyList($('#person').lastElementChild, 'user-posts?name=' + encodeURIComponent(name) + '&', 'No posts yet.');
+    scrollTo(0, 0);
+  }
+
+  function closePerson() {
+    document.body.classList.remove('person');
+    $('#person').replaceChildren();
+  }
+
+  $('#resList').addEventListener('click', e => {
+    const row = e.target.closest('[data-user]');
+    if (row) openPerson(row.dataset.user, row.dataset.cc);
+  });
+  // the phone or browser back button leaves the profile
+  addEventListener('popstate', () => {
+    if (document.body.classList.contains('person') && !hashId() && !history.state?.person) {
+      closePerson();
+      requestAnimationFrame(() => scrollTo(0, listY));
+    }
+  });
 
   // users load 20 at a time, like posts
   function userList(el, query) {
@@ -68,6 +103,8 @@ body.searching:not(.quotes) #results{display:block!important}
   function clear() {
     clearTimeout(timer);
     input.value = '';
+    closePerson();
+    if (history.state?.person) history.replaceState(null, '', '/');
     if (!searching()) return;
     document.body.classList.remove('searching');
     $('#resList').replaceChildren();
