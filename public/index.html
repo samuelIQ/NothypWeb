@@ -359,12 +359,27 @@ async function react(id,type){
   const p=posts[id],on=type==='like'?p.myLike:p.myDislike;
   try{Object.assign(p,await api(`posts/${id}/react`,{value:on?0:type==='like'?1:-1}));refresh(id)}catch(e){toast(e.message)}
 }
+// inside the app, a web download does nothing, so hand the picture to the phone's gallery
+async function saveToGallery(data,name){
+  const cap=window.Capacitor,Media=cap.Plugins.Media;
+  const options={path:data,fileName:name};
+  if(cap.getPlatform()==='android'){
+    const find=async()=>(await Media.getAlbums()).albums.find(a=>a.name==='nothyp');
+    let album=await find();
+    if(!album){await Media.createAlbum({name:'nothyp'});album=await find()}
+    options.albumIdentifier=album.identifier;
+  }
+  await Media.savePhoto(options);
+}
 async function savePost(card){
+  const cap=window.Capacitor,inApp=cap?.isNativePlatform?.();
+  if(inApp&&!cap.Plugins?.Media)return toast('Update the app to save images');
   card.classList.add('capturing');
   try{
     const c=await html2canvas(card,{backgroundColor:getComputedStyle(document.querySelector('main')).backgroundColor,scale:2,useCORS:true});
-    const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download='nothyp_post_'+card.dataset.id+'.png';a.click();
-    toast('Post saved as an image');
+    const data=c.toDataURL('image/png'),name='nothyp_post_'+card.dataset.id;
+    if(inApp){await saveToGallery(data,name);toast('Saved to your gallery')}
+    else{const a=document.createElement('a');a.href=data;a.download=name+'.png';a.click();toast('Image downloaded')}
   }catch(e){toast('Could not save this post')}
   finally{card.classList.remove('capturing')}
 }
