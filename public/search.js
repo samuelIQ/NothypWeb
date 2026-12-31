@@ -1,7 +1,7 @@
 /* Top bar search on the home feeds. Load after sidenav.js in index.html. */
 (() => {
   document.head.insertAdjacentHTML('beforeend', `<style>
-#search{flex:1;min-width:0;height:36px;padding:0 14px;border:1px solid var(--line);border-radius:20px;background:var(--soft);color:var(--ink);font:inherit;font-size:16px}
+#search{flex:0 1 200px;min-width:0;margin-left:auto;height:36px;padding:0 14px;border:1px solid var(--line);border-radius:20px;background:var(--soft);color:var(--ink);font:inherit;font-size:16px}
 body.quotes #search,body:has(#tab-profile:not([hidden])) #search{display:none}
 /* more room while searching */
 body:not(.quotes) #header:has(#search:focus) .brand,
