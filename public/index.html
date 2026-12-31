@@ -234,7 +234,7 @@ let geo={},user=null,current='world',threadId=null,ptab='posts';
 const TABS=['world','continent','country','profile'],posts={},feeds={},threads={},places={};
 
 const flagImg=cc=>`<img class="flag" src="https://flagcdn.com/w80/${cc.toLowerCase()}.png" alt="" crossorigin="anonymous">`;
-const avatar=c=>`<span class="${c}"><i class="fa-solid fa-user"></i></span>`;
+const avatar=(c,u)=>`<span class="${c}"${u?` data-user="${esc(u.handle)}" data-cc="${esc(u.cc)}" data-emoji="${esc(u.emoji||'')}"`:''}>${u?.emoji?esc(u.emoji):'<i class="fa-solid fa-user"></i>'}</span>`;
 const cty=cc=>`<span class="cty">${flagImg(cc)}<span>${esc(country(cc))}</span></span>`;
 function actionsHTML(p){
   const b=(act,label,icon,n,on)=>`<button class="act ${on?'on':''}" data-act="${act}" aria-label="${label}"><i class="${icon}"></i>${n??''}</button>`;
@@ -244,10 +244,10 @@ function actionsHTML(p){
     +b('share','Share','fa-solid fa-share-nodes')
     +b('save','Save as image','fa-regular fa-bookmark');
 }
-const quoteHTML=q=>`<div class="qt" data-q="${q.id}"><div class="qwho">${avatar('qav')}<b>${esc(q.handle)}</b>${cty(q.cc)}<span class="qm">${ago(q.ts)}</span></div><div class="qtxt">${esc(q.text)}</div></div>`;
+const quoteHTML=q=>`<div class="qt" data-q="${q.id}"><div class="qwho">${avatar('qav',q)}<b>${esc(q.handle)}</b>${cty(q.cc)}<span class="qm">${ago(q.ts)}</span></div><div class="qtxt">${esc(q.text)}</div></div>`;
 function cardHTML(p,o={}){
   posts[p.id]=p;
-  return `<article class="post${o.focus?' focus':''}" data-id="${p.id}"><div class="row">${avatar('av')}<div class="main">
+  return `<article class="post${o.focus?' focus':''}" data-id="${p.id}"><div class="row">${avatar('av',p)}<div class="main">
     <div class="who"><span class="nm">${esc(p.handle)}</span>${cty(p.cc)}</div><div class="meta">${ago(p.ts)}</div>
     <div class="txt">${esc(p.text)}</div>${!o.noEmbed&&p.quoted?quoteHTML(p.quoted):''}</div></div>
     <div class="actions">${actionsHTML(p)}</div><div class="wm">nothyp</div></article>`;
@@ -425,5 +425,6 @@ api('me').then(d=>{user=d.user;geo=d;showAuth(d.cc);startApp()}).catch(e=>toast(
 
   <script src="/sidenav.js"></script>
   <script src="/search.js"></script>
+  <script src="/profile.js"></script>
 </body>
 </html>
