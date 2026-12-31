@@ -241,6 +241,7 @@ function actionsHTML(p){
   return b('like','Like',`fa-${p.myLike?'solid':'regular'} fa-thumbs-up`,fmt(p.likes),p.myLike)
     +b('dislike','Dislike',`fa-${p.myDislike?'solid':'regular'} fa-thumbs-down`,fmt(p.dislikes),p.myDislike)
     +b('comment','View quotes','fa-regular fa-comment',fmt(p.quotes))
+    +b('share','Share','fa-solid fa-share-nodes')
     +b('save','Save as image','fa-regular fa-bookmark');
 }
 const quoteHTML=q=>`<div class="qt" data-q="${q.id}"><div class="qwho">${avatar('qav')}<b>${esc(q.handle)}</b>${cty(q.cc)}<span class="qm">${ago(q.ts)}</span></div><div class="qtxt">${esc(q.text)}</div></div>`;
