@@ -8,13 +8,20 @@ body:not(.quotes) #header:has(#search:focus) :is(.brand,.scope-pill),
 body.searching:not(.quotes) #header :is(.brand,.scope-pill){display:none}
 body.searching main>.tab,body.searching #fab,#results,body.quotes #results{display:none!important}
 body.searching:not(.quotes) #results{display:block!important}
+/* floating tabs, only as wide as their text */
+#findTabs{position:sticky;top:calc(var(--head) + var(--safe-t) + 8px);z-index:10;display:flex;gap:4px;width:max-content;margin:10px 14px;padding:4px;background:var(--bg);border:1px solid var(--line);border-radius:24px;box-shadow:0 6px 18px rgba(0,0,0,.14)}
+#findTabs button{padding:7px 16px;border-radius:20px;font-weight:700;color:var(--mute)}
+#findTabs button.on{background:var(--ink);color:var(--bg)}
+#resList .cm{align-items:center;padding:12px 15px}
 </style>`);
 
   $('#scopePill').insertAdjacentHTML('beforebegin', '<input id="search" type="search" maxlength="50" placeholder="Search" aria-label="Search posts and usernames" autocomplete="off" enterkeyhint="search">');
-  $('main').insertAdjacentHTML('beforeend', '<div id="results"></div>');
+  $('main').insertAdjacentHTML('beforeend', `<div id="results">
+    <div id="findTabs"><button data-find="users">Users</button><button data-find="posts" class="on">Posts</button></div>
+    <div id="resList"></div></div>`);
 
   const input = $('#search');
-  let timer, feedY = 0;
+  let timer, feedY = 0, mode = 'posts';
   const searching = () => document.body.classList.contains('searching');
 
   function run() {
@@ -23,9 +30,39 @@ body.searching:not(.quotes) #results{display:block!important}
     if (!searching()) { feedY = scrollY; document.body.classList.add('searching'); }
     // a fresh element each time, so a slow older search cannot overwrite a newer one
     const list = document.createElement('div');
-    $('#results').replaceChildren(list);
+    $('#resList').replaceChildren(list);
     scrollTo(0, 0);
-    lazyList(list, 'search?q=' + encodeURIComponent(q) + '&', 'No matching posts.');
+    const query = 'q=' + encodeURIComponent(q) + '&';
+    if (mode === 'users') userList(list, query);
+    else lazyList(list, 'search?' + query, 'No matching posts.');
+  }
+
+  const userRow = u => `<div class="cm">${avatar('av')}<div class="who"><span class="nm">${esc(u.handle)}</span>${cty(u.cc)}</div></div>`;
+
+  // users load 20 at a time, like posts
+  function userList(el, query) {
+    el.innerHTML = '<div></div><div class="foot"></div>';
+    const items = el.firstChild, foot = el.lastChild;
+    let offset = 0, busy = false;
+    foot._more = async () => {
+      if (busy) return;
+      busy = true;
+      io.unobserve(foot);
+      foot.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i>';
+      try {
+        const found = await api('search-users?' + query + 'offset=' + offset);
+        offset += found.length;
+        items.insertAdjacentHTML('beforeend', found.map(userRow).join(''));
+        foot.innerHTML = '';
+        if (found.length === 20) requestAnimationFrame(() => io.observe(foot));
+        else foot.innerHTML = `<div class="end">${offset ? "You're all caught up." : 'No matching users.'}</div>`;
+      } catch (e) {
+        foot.innerHTML = '<button class="btn">Try again</button>';
+        foot.firstChild.onclick = foot._more;
+      }
+      busy = false;
+    };
+    foot._more();
   }
 
   function clear() {
@@ -33,7 +70,7 @@ body.searching:not(.quotes) #results{display:block!important}
     input.value = '';
     if (!searching()) return;
     document.body.classList.remove('searching');
-    $('#results').replaceChildren();
+    $('#resList').replaceChildren();
     scrollTo(0, feedY);
   }
 
@@ -43,6 +80,12 @@ body.searching:not(.quotes) #results{display:block!important}
     if (e.key === 'Enter') { clearTimeout(timer); run(); input.blur(); }
     if (e.key === 'Escape') { clear(); input.blur(); }
   };
+  $$('[data-find]').forEach(b => b.onclick = () => {
+    mode = b.dataset.find;
+    $$('[data-find]').forEach(x => x.classList.toggle('on', x === b));
+    clearTimeout(timer);
+    run();
+  });
   // leave search before the bottom nav switches tabs
   $('#nav').addEventListener('click', clear, true);
 })();
