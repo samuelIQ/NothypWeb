@@ -183,6 +183,10 @@ async function api(request, db, url, env) {
     const [rows] = await db.query('SELECT username AS handle, cc FROM users WHERE instr(username, lower(?))>0 ORDER BY instr(username, lower(?)), username LIMIT 20 OFFSET ?', [q, q, offset]);
     return json(rows);
   }
+  if (path === 'user-posts' && method === 'GET') {
+    const [rows] = await db.query(`${JOIN} WHERE u.username=? ORDER BY p.id DESC LIMIT 20 OFFSET ?`, [url.searchParams.get('name') || '', offset]);
+    return json(await shape(db, rows, me));
+  }
   
   if (path === 'posts' && method === 'POST') {
     const text = String(body.text || '').trim(), parent = /^\d+$/.test(body.quoteId) ? body.quoteId : null;
