@@ -177,6 +177,12 @@ async function api(request, db, url, env) {
     const [rows] = await db.query(`${JOIN} WHERE instr(lower(p.body), lower(?))>0 OR instr(u.username, lower(?))>0 ORDER BY p.id DESC LIMIT 20 OFFSET ?`, [q, q, offset]);
     return json(await shape(db, rows, me));
   }
+  if (path === 'search-users' && method === 'GET') {
+    const q = (url.searchParams.get('q') || '').trim().slice(0, 50);
+    if (!q) return json([]);
+    const [rows] = await db.query('SELECT username AS handle, cc FROM users WHERE instr(username, lower(?))>0 ORDER BY instr(username, lower(?)), username LIMIT 20 OFFSET ?', [q, q, offset]);
+    return json(rows);
+  }
   
   if (path === 'posts' && method === 'POST') {
     const text = String(body.text || '').trim(), parent = /^\d+$/.test(body.quoteId) ? body.quoteId : null;
