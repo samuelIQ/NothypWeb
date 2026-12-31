@@ -167,6 +167,8 @@ html[data-theme="blue"]{color-scheme:dark;--bg:#0d1117;--ink:#e6edf3;--mute:#8b9
 html[data-theme="blue"] .bottom{background:#161b22;box-shadow:0 -6px 20px rgba(0,0,0,.4)}
 html[data-theme="blue"] .nb.on .ic,html[data-theme="blue"] .fab,html[data-theme="blue"] .btn:not(.ghost){background:#1f6feb;color:#fff}
 #obClose{position:absolute;top:calc(12px + var(--safe-t));right:14px;width:40px;height:40px;border-radius:50%;background:var(--soft);font-size:18px}
+.link{color:#1769e0;text-decoration:none;overflow-wrap:anywhere}
+html[data-theme="dark"] .link,html[data-theme="blue"] .link,html[data-theme="black"] .link{color:#58a6ff}
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png">
@@ -219,6 +221,12 @@ const regions=new Intl.DisplayNames(['en'],{type:'region'});
 const country=cc=>regions.of(cc)||cc;
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// turns web addresses into links; everything is still escaped
+const linkify=s=>String(s).split(/(\bhttps?:\/\/[^\s<>"]+)/gi).map((part,i)=>{
+  if(i%2===0)return esc(part);
+  const url=part.replace(/[.,!?;:)\]}']+$/,'');
+  return `<a class="link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>${esc(part.slice(url.length))}`;
+}).join('');
 const fmt=n=>n>=1000?(n/1000).toFixed(n>=10000?0:1).replace('.0','')+'K':String(n);
 function ago(ts){const s=(Date.now()-ts)/1000;if(s<60)return'just now';if(s<3600)return Math.floor(s/60)+'m ago';if(s<86400)return Math.floor(s/3600)+'h ago';if(s<604800)return Math.floor(s/86400)+'d ago';return new Date(ts).toLocaleDateString(undefined,{day:'numeric',month:'short'})}
 let toastT;
@@ -244,12 +252,12 @@ function actionsHTML(p){
     +b('share','Share','fa-solid fa-share-nodes')
     +b('save','Save as image','fa-regular fa-bookmark');
 }
-const quoteHTML=q=>`<div class="qt" data-q="${q.id}"><div class="qwho">${avatar('qav',q)}<b>${esc(q.handle)}</b>${cty(q.cc)}<span class="qm">${ago(q.ts)}</span></div><div class="qtxt">${esc(q.text)}</div></div>`;
+const quoteHTML=q=>`<div class="qt" data-q="${q.id}"><div class="qwho">${avatar('qav',q)}<b>${esc(q.handle)}</b>${cty(q.cc)}<span class="qm">${ago(q.ts)}</span></div><div class="qtxt">${linkify(q.text)}</div></div>`;
 function cardHTML(p,o={}){
   posts[p.id]=p;
   return `<article class="post${o.focus?' focus':''}" data-id="${p.id}"><div class="row">${avatar('av',p)}<div class="main">
     <div class="who"><span class="nm">${esc(p.handle)}</span>${cty(p.cc)}</div><div class="meta">${ago(p.ts)}</div>
-    <div class="txt">${esc(p.text)}</div>${!o.noEmbed&&p.quoted?quoteHTML(p.quoted):''}</div></div>
+    <div class="txt">${linkify(p.text)}</div>${!o.noEmbed&&p.quoted?quoteHTML(p.quoted):''}</div></div>
     <div class="actions">${actionsHTML(p)}</div><div class="wm">nothyp</div></article>`;
 }
 const refresh=id=>$$(`.post[data-id="${id}"] .actions`).forEach(a=>a.innerHTML=actionsHTML(posts[id]));
@@ -384,7 +392,8 @@ async function savePost(card){
   finally{card.classList.remove('capturing')}
 }
 document.addEventListener('click',e=>{
-  if(e.target.closest('#onboard'))return;
+  // a link only opens the link, not the post around it
+  if(e.target.closest('#onboard, a.link'))return;
   // visitors: reading World is free, everything else asks them to sign up
   if(!user&&e.target.closest('[data-tab]:not([data-tab="world"]),[data-act]:not([data-act="close"]),.post'))return openAuth();
   const t=e.target.closest('[data-tab]');
