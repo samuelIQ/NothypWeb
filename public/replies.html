@@ -1,0 +1,23 @@
+<!-- Replies tab on your profile. index.html loads this file into the page. -->
+<script>
+(() => {
+  let view = 'posts';
+  const ownProfile = renderProfile;
+  renderProfile = function () {
+    ownProfile();
+    const tabs = $('#tab-profile .ptabs');
+    tabs.innerHTML = [['posts', 'Posts'], ['replies', 'Replies']]
+      .map(([k, l]) => `<button data-mine="${k}" class="${view === k ? 'on' : ''}">${l}</button>`).join('');
+    tabs.querySelectorAll('button').forEach(b => b.onclick = () => { view = b.dataset.mine; renderProfile(); });
+
+    // a fresh list each time, so a slow load from the other tab cannot mix in
+    const body = document.createElement('div');
+    body.id = 'pbody';
+    $('#pbody').replaceWith(body);
+    if (view === 'replies') lazyList(body, 'replies?', 'No replies yet.');
+    else lazyList(body, 'feed?scope=mine&', 'No posts yet.');
+  };
+  // in case the profile was opened before this file arrived
+  if (current === 'profile') renderProfile();
+})();
+</script>

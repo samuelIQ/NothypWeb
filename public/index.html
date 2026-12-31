@@ -450,5 +450,6 @@ api('me').then(d=>{user=d.user;geo=d;showAuth(d.cc);startApp()}).catch(e=>toast(
   <script src="/sidenav.js"></script>
   <script src="/search.js"></script>
   <script src="/profile.js"></script>
+  <script>fetch('/replies.html').then(r=>r.ok?r.text():'').then(h=>document.body.append(document.createRange().createContextualFragment(h)))</script>
 </body>
 </html>
