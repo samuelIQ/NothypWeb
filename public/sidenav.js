@@ -1,7 +1,7 @@
 /* Side menu: Settings and Download App. Load after the main script in index.html. */
 (() => {
-  const APK = 'https://github.com/samuelIQ/XAM-Store/releases/download/nothyp-v1.0.0/nothyp-Android.apk';
-
+  const APK = 'https://github.com/samuelIQ/XAM-Store/releases/download/nothyp-latest/nothyp-Android.apk';
+  
   document.head.insertAdjacentHTML('beforeend', `<style>
 .header{justify-content:flex-start;gap:12px}
 .brand{margin-right:auto}
