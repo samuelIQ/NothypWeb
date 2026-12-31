@@ -6,20 +6,23 @@
 .pav[data-emoji]:not([data-emoji=""]){font-size:52px}
 .qav[data-emoji]:not([data-emoji=""]){font-size:13px}
 #resList .cm .av[data-emoji]:not([data-emoji=""]){font-size:20px}
-#person{display:none}
-body.person:not(.quotes) #person{display:block}
-body.person main>.tab,body.person #results,body.person #fab,body.person #search{display:none!important}
-#person .back{padding:14px 16px;border-bottom:1px solid var(--line);width:100%}
+/* the profile is its own screen, above the page and below the bottom bar */
+#userPage{position:fixed;inset:0;z-index:28;overflow-y:auto;overscroll-behavior:contain;background:var(--page)}
+#userPage .col{width:min(100%,var(--col));min-height:100%;margin:0 auto;background:var(--bg);padding:var(--safe-t) 0 calc(var(--nav) + var(--safe-b) + 24px)}
+#userPage .back{padding:14px 16px;border-bottom:1px solid var(--line);width:100%}
+body.quotes #userPage{visibility:hidden}
 #emojiIn{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--soft);color:var(--ink);font:inherit;font-size:28px;text-align:center}
 #emojiRemove{margin-top:12px}
 </style>`);
-  $('main').insertAdjacentHTML('beforeend', '<div id="person"></div>');
+  document.body.insertAdjacentHTML('beforeend', '<div id="userPage" role="dialog" aria-label="User profile" hidden></div>');
+  const page = $('#userPage');
 
-  let people = {}, shown = null, baseY = 0, fromSearch = false;
+  let people = {}, shown = null;
 
   function showPerson(u) {
     if (!people[u.handle]) {
       const el = people[u.handle] = document.createElement('div');
+      el.className = 'col';
       el.innerHTML = `<button class="back"><i class="fa-solid fa-arrow-left"></i>Back</button>
         <div class="phead">${avatar('pav', u)}<div class="pname"><span>${esc(u.handle)}</span>${cty(u.cc)}</div></div>
         <div class="ptabs"><button class="on">Posts</button></div><div></div>`;
@@ -27,28 +30,26 @@ body.person main>.tab,body.person #results,body.person #fab,body.person #search{
       lazyList(el.lastElementChild, 'user-posts?name=' + encodeURIComponent(u.handle) + '&', 'No posts yet.');
     }
     shown = u.handle;
-    $('#person').replaceChildren(people[u.handle]);
-    document.body.classList.add('person');
+    page.hidden = false;
+    if (page.firstChild === people[u.handle]) return false;
+    page.replaceChildren(people[u.handle]);
+    return true;
   }
 
   function closePerson() {
     shown = null;
-    document.body.classList.remove('person');
-    $('#person').replaceChildren();
+    page.hidden = true;
+    page.replaceChildren();
   }
 
   function openPerson(u) {
     if (shown === u.handle && !threadId) return;
-    if (!shown && !threadId) {
-      baseY = scrollY;
-      fromSearch = document.body.classList.contains('searching');
-    }
     // remember where we were, for the back button
-    history.replaceState({ ...history.state, y: scrollY }, '');
+    history.replaceState({ ...history.state, y: shown && !threadId ? page.scrollTop : scrollY }, '');
     history.pushState({ person: u }, '', '#user-' + u.handle);
     if (threadId) showThread(null);
     showPerson(u);
-    scrollTo(0, 0);
+    page.scrollTop = 0;
   }
 
   function editEmoji() {
@@ -103,17 +104,19 @@ body.person main>.tab,body.person #results,body.person #fab,body.person #search{
 
   addEventListener('popstate', () => {
     const state = history.state;
-    if (state?.person) showPerson(state.person);
-    else if (shown) closePerson();
-    else return;
-    if (state?.y !== undefined) requestAnimationFrame(() => scrollTo(0, state.y));
+    if (state?.person) {
+      // going back to an earlier profile: return to where it was scrolled
+      if (showPerson(state.person)) requestAnimationFrame(() => page.scrollTop = state.y || 0);
+    } else if (shown) {
+      closePerson();
+      if (state?.y !== undefined) requestAnimationFrame(() => scrollTo(0, state.y));
+    }
   });
 
   $('#nav').addEventListener('click', () => {
     if (!shown) return;
     closePerson();
     history.replaceState(null, '', '/');
-    if (!fromSearch) scrollTo(0, baseY);
   }, true);
 
   const ownProfile = renderProfile;
