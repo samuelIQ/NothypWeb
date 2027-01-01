@@ -110,4 +110,7 @@ document.addEventListener('click',e=>run(async()=>{
   if(b.dataset.view){$('#pq').value='';pterm='';puser=b.dataset.view;go('pst');return posts()}
   if(b.dataset.del&&confirm('Delete '+b.dataset.label+'? This cannot be undone.')){await api(b.dataset.del,{id:b.dataset.id});await Promise.all([stats(),users(),posts(),anns()])}
 })());
-</script></body></html>
+</script>
+
+  <script src="/admin-trends.js"></script>
+</body></html>
