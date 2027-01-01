@@ -1,3 +1,4 @@
+import { pushRoutes, notifyQuote } from './push.js';
 import { adminTrends, trendRoutes } from './trends.js';
 
 // Small wrapper over D1: returns [rows] and expands IN (?) lists
@@ -132,7 +133,7 @@ async function admin(request, db, url, path, body, env) {
   return fail('Not found', 404);
 } 
 
-async function api(request, db, url, env) {
+async function api(request, db, url, env, ctx) {
   const path = url.pathname.slice(5), method = request.method;
   let body = {};
   if (method === 'POST') {
@@ -173,6 +174,8 @@ async function api(request, db, url, env) {
   // visitors may only read the World feed and its announcements
   const guestRead = method === 'GET' && (path === 'feed' || path === 'announcements') && url.searchParams.get('scope') === 'world';
   if (!me && !guestRead) return fail('Please log in.', 401);
+  const push = await pushRoutes(path, method, body, env, me);
+  if (push) return push;
 
   if (path === 'logout' && method === 'POST') {
     await db.query('DELETE FROM sessions WHERE token_hash=?', [await sha(token)]);
@@ -222,6 +225,8 @@ async function api(request, db, url, env) {
     const writes = [db.prep('INSERT INTO posts (user_id,parent_id,cc,cont,body,created_at) VALUES (?,?,?,?,?,?)', [me.id, parent && Number(parent), me.cc, me.cont, text, Date.now()])];
     if (parent) writes.push(db.prep('UPDATE posts SET quotes=quotes+1 WHERE id=?', [parent]));
     const [r] = await db.batch(writes);
+    if (parent) ctx.waitUntil(notifyQuote(env, parent, me, r.meta.last_row_id, text).catch(console.error));
+    
     const [rows] = await db.query(`${JOIN} WHERE p.id=?`, [r.meta.last_row_id]);
     return json((await shape(db, rows, me))[0]);
   }
@@ -250,11 +255,11 @@ async function api(request, db, url, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     try {
-      return await api(request, wrap(env.DB), url, env);
+      return await api(request, wrap(env.DB), url, env, ctx);
     } catch (e) {
       console.error(e);
       return fail('Something went wrong. Try again.', 500);
