@@ -58,8 +58,7 @@ const BEST = 'ORDER BY score DESC, id DESC';
 // top 10 posts of every country
 const topCountry = where => `SELECT id, cont, score, ROW_NUMBER() OVER (PARTITION BY cc ${BEST}) rc FROM posts ${where}`;
 
-async function feed(db, me, scope, offset, seed) {
-  // random-looking order that stays the same for one seed, so pages don't reshuffle while scrolling
+// random-looking order that stays the same for one seed, so pages don't reshuffle while scrolling
 const SHUFFLE = '((((p.id + CAST(? AS INTEGER)) * (p.id + CAST(? AS INTEGER))) % 2147483647) * 48271) % 2147483647, p.id';
 
 async function feed(db, me, scope, offset, seed) {
@@ -83,7 +82,6 @@ async function feed(db, me, scope, offset, seed) {
   }
   const [rows] = await db.query(sql, args);
   return shape(db, rows, me);
-
 }
 
 // Admin routes, protected by the ADMIN_KEY secret
