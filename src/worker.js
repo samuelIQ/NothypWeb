@@ -83,7 +83,7 @@ async function feed(db, me, scope, offset, seed) {
   }
   const [rows] = await db.query(sql, args);
   return shape(db, rows, me);
-}
+
 }
 
 // Admin routes, protected by the ADMIN_KEY secret
