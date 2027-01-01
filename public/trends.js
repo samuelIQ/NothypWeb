@@ -5,7 +5,7 @@
 .capturing .more{display:none}
 #trends h2{margin:0;padding:16px 16px 12px;font-size:20px}
 #trends .list{display:flex;flex-wrap:wrap;gap:10px;padding:0 16px 16px}
-#trends .list button{background:var(--soft);border-radius:999px;padding:10px 18px;font-size:13px;font-weight:400}
+#trends .list button{background:var(--soft);border-radius:999px;padding:10px 18px;font-size:13px;font-weight:500}
 #trends{border-bottom:1px solid var(--line)}
 </style>`);
   const box = document.createElement('div');
