@@ -1,3 +1,5 @@
+import { adminTrends, trendRoutes } from './trends.js';
+
 // Small wrapper over D1: returns [rows] and expands IN (?) lists
 function wrap(d1) {
   const prep = (sql, args = []) => {
@@ -90,6 +92,7 @@ async function admin(request, db, url, path, body, env) {
   if (!env.ADMIN_KEY || env.ADMIN_KEY.length < 12 || (await sha(given)) !== (await sha(env.ADMIN_KEY))) return fail('Wrong admin key.', 403);
   const q = async (sql, args) => (await db.query(sql, args))[0];
   const id = Number(body.id) || 0, post = request.method === 'POST';
+  if (path === 'trends') return adminTrends(db, post, body);
   if (path === 'stats') return json({
     users: await q('SELECT cc, cont, COUNT(*) n FROM users GROUP BY cc, cont'),
     posts: await q('SELECT cc, cont, SUM(parent_id IS NULL) posts, SUM(parent_id IS NOT NULL) quotes FROM posts GROUP BY cc, cont')
@@ -127,7 +130,7 @@ async function admin(request, db, url, path, body, env) {
     return json({});
   }
   return fail('Not found', 404);
-}
+} 
 
 async function api(request, db, url, env) {
   const path = url.pathname.slice(5), method = request.method;
@@ -142,7 +145,9 @@ async function api(request, db, url, env) {
   const [found] = token ? await db.query('SELECT u.* FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?', [await sha(token), Date.now()]) : [[]];
   const me = found[0];
   const cc = request.cf?.country, cont = request.cf?.continent;
-
+  const extra = await trendRoutes(db, me, path, method, cont);
+  if (extra) return extra;
+  
   if (path === 'me') return json({ user: publicUser(me) || null, cc: cc || null, cont: cont || null });
 
   if (path === 'signup' && method === 'POST') {
