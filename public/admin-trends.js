@@ -4,7 +4,7 @@
 <section><h2>Trend settings</h2>
 <p><label>Position <select id="tpos"><option value="above">Above posts</option><option value="after">After 1st post</option><option value="off">Turn off</option></select></label></p>
 <p><label>Trends shown (1–15) <input id="tcount" type="number" min="1" max="15"></label></p>
-<p><label>Words per trend (1–4) <input id="twords" type="number" min="1" max="4"></label></p>
+<p><label>Most words per trend (1–4) <input id="twords" type="number" min="1" max="4"></label></p>
 <p><label>Characters per trend (5–50) <input id="tchars" type="number" min="5" max="50"></label></p>
 <p><label><input id="tcont" type="checkbox"> Show each continent its own trends</label></p>
 <button id="tsave">Save</button></section>
