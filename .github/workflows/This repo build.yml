@@ -5,7 +5,7 @@ on:
     inputs:
       version:
         description: App version
-        default: "1.0.1"
+        default: "1.0.2"
   push:
     branches: [main]
     # The app loads the live website, so web changes don't need a rebuild
@@ -20,7 +20,7 @@ env:
   APP_NAME: nothyp
   APP_ID: com.samueliq.nothyp   # never change this after people install the app
   APP_URL: ${{ vars.APP_URL }}  # your live website, set in repo variables
-  VERSION: ${{ inputs.version || '1.0.1' }}
+  VERSION: ${{ inputs.version || '1.0.2' }}
   ICON_BG: "#ffffff"            # colour behind the logo
   KEY_ALIAS: lectarn            # alias inside your keystore
 
@@ -60,7 +60,8 @@ jobs:
             "appId": "$APP_ID",
             "appName": "$APP_NAME",
             "webDir": "www",
-            "server": { "url": "$APP_URL", "errorPath": "offline.html" }
+            "server": { "url": "$APP_URL", "errorPath": "offline.html" },
+            "plugins": { "PushNotifications": { "presentationOptions": ["alert", "sound", "badge"] } }
           }
           EOF
 
@@ -74,7 +75,11 @@ jobs:
       - name: Add Android and icons
         working-directory: app
         run: |
+          test -f ../asset/google-services.json || { echo "asset/google-services.json is missing"; exit 1; }
+          # installed here so the iOS app is built without push
+          npm install @capacitor/push-notifications@8
           npx cap add android
+          cp ../asset/google-services.json android/app/
           npx capacitor-assets generate --android --iconBackgroundColor "$ICON_BG" --iconBackgroundColorDark "$ICON_BG" --splashBackgroundColor "$ICON_BG" --splashBackgroundColorDark "$ICON_BG"
           npx cap sync android
           sed -i "s/versionCode [0-9]*/versionCode $GITHUB_RUN_NUMBER/; s/versionName \"[^\"]*\"/versionName \"$VERSION\"/" android/app/build.gradle
