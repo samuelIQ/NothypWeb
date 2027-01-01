@@ -4,7 +4,7 @@ function blocked(w) {
   const k = w.replace(/[^\p{L}\p{N}]/gu, '');
   return !k || STOP.has(k) || STOP.has(w.replace(/['’]s$/, ''));
 }
-const DEF = { pos: 'above', count: 10, words: 2, chars: 15, byCont: false, built: 0, hidden: [] };
+const DEF = { pos: 'above', count: 10, words: 3, chars: 15, byCont: false, built: 0, hidden: [] };
 const json = (d, status = 200) => Response.json(d, { status, headers: { 'Cache-Control': 'no-store' } });
 const clamp = (v, min, max, def) => Math.min(max, Math.max(min, parseInt(v) || def));
 
@@ -14,28 +14,55 @@ async function load(db) {
 }
 const save = (db, s) => db.query("INSERT OR REPLACE INTO settings VALUES ('trends',?)", [JSON.stringify(s)]);
 
+// a phrase may contain these, but cannot start or end with one
+const GLUE = new Set('a an the and or but of to in on at for from with by as is am are was were be been being i me my we us our you your he him his she her it its they them their this that these those do does did has have had will would can could should may might must if so than then not no just very'.split(' '));
+const plain = w => w.replace(/[^\p{L}\p{N}]/gu, '');
+const usable = w => w.every(plain) && (w.length === 1 ? !blocked(w[0])
+  : !GLUE.has(plain(w[0])) && !GLUE.has(plain(w.at(-1))) && w.some(x => !blocked(x)));
+const pairs = p => { const w = p.split(' '); return w.slice(1).map((x, i) => w[i] + ' ' + x); };
+
+// keeps whole phrases: drops the pieces of a longer phrase, and overlapping repeats
+function pick(map, hidden) {
+  const list = [...map].map(([word, users]) => ({ word, n: users.size, len: word.split(' ').length }));
+  const covered = new Set();
+  for (const { word, n, len } of list) {
+    const w = word.split(' ');
+    for (let size = 1; size < len; size++) for (let i = 0; i + size <= len; i++) {
+      const part = w.slice(i, i + size).join(' ');
+      if (map.has(part) && n >= map.get(part).size * 0.7) covered.add(part);
+    }
+  }
+  const used = new Set(), out = [];
+  for (const t of list.sort((a, b) => b.n - a.n || b.len - a.len)) {
+    if (out.length === 200) break;
+    if (covered.has(t.word) || hidden.includes(t.word) || pairs(t.word).some(p => used.has(p))) continue;
+    pairs(t.word).forEach(p => used.add(p));
+    out.push(t);
+  }
+  return out;
+}
+
 // counts phrases from the last 7 days; one user counts once per phrase
 async function rebuild(db, s) {
   const [posts] = await db.query('SELECT user_id, cont, body FROM posts WHERE created_at>? ORDER BY id DESC LIMIT 1000', [Date.now() - 7 * 864e5]);
   const seen = {};
   for (const p of posts) {
     for (const part of p.body.toLowerCase().replace(/https?:\/\/\S+/g, '.').split(/[.,!?;:()"\n]+/)) {
-      // a stop word ends the phrase, so words on either side are never joined
-      const runs = [[]];
-      for (const x of part.split(/\s+/).filter(Boolean)) blocked(x) ? runs.push([]) : runs.at(-1).push(x);
-      for (const w of runs) {
-      if (!w.length) continue;
-      const n = Math.min(s.words, w.length);
-      for (let i = 0; i <= w.length - n; i++) {
-        const phrase = w.slice(i, i + n).join(' ');
-        for (const c of ['', p.cont]) ((seen[c] ||= new Map()).get(phrase) || seen[c].set(phrase, new Set()).get(phrase)).add(p.user_id);
-      }
+      const w = part.split(/\s+/).filter(Boolean);
+      for (let n = 1; n <= s.words; n++) for (let i = 0; i + n <= w.length; i++) {
+        const gram = w.slice(i, i + n);
+        if (!usable(gram)) continue;
+        const phrase = gram.join(' ');
+        for (const c of ['', p.cont]) {
+          const map = (seen[c] ||= new Map());
+          if (!map.has(phrase)) map.set(phrase, new Set());
+          map.get(phrase).add(p.user_id);
+        }
       }
     }
   }
   const rows = [];
-  for (const c in seen) [...seen[c]].filter(([w]) => !s.hidden.includes(w)).sort((a, b) => b[1].size - a[1].size).slice(0, 200)
-    .forEach(([word, users]) => rows.push([c, word, users.size]));
+  for (const c in seen) pick(seen[c], s.hidden).forEach(t => rows.push([c, t.word, t.n]));
   await db.batch([
     db.prep('DELETE FROM trends'),
     db.prep("INSERT OR REPLACE INTO trends SELECT json_extract(value,'$[0]'), json_extract(value,'$[1]'), json_extract(value,'$[2]') FROM json_each(?)", [JSON.stringify(rows)])
@@ -51,7 +78,7 @@ export async function adminTrends(db, post, body) {
   else if (post) {
     Object.assign(s, {
       pos: ['above', 'after', 'off'].includes(body.pos) ? body.pos : 'above',
-      count: clamp(body.count, 1, 15, 10), words: clamp(body.words, 1, 4, 2),
+      count: clamp(body.count, 1, 15, 10), words: clamp(body.words, 1, 4, 3),
       chars: clamp(body.chars, 5, 50, 15), byCont: !!body.byCont
     });
   }
