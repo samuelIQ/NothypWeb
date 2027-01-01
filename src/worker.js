@@ -59,20 +59,31 @@ const BEST = 'ORDER BY score DESC, id DESC';
 const topCountry = where => `SELECT id, cont, score, ROW_NUMBER() OVER (PARTITION BY cc ${BEST}) rc FROM posts ${where}`;
 
 async function feed(db, me, scope, offset, seed) {
+  // random-looking order that stays the same for one seed, so pages don't reshuffle while scrolling
+const SHUFFLE = '((((p.id + CAST(? AS INTEGER)) * (p.id + CAST(? AS INTEGER))) % 2147483647) * 48271) % 2147483647, p.id';
+
+async function feed(db, me, scope, offset, seed) {
   const page = 'LIMIT 20 OFFSET ?';
+  const s = Math.abs(seed) % 1000000000; // keeps the maths from overflowing
   let sql, args;
-  if (scope === 'country') { sql = `${JOIN} WHERE p.cc=? ORDER BY (p.id * CAST(? AS INTEGER)) % 2147483647, p.id ${page}`; args = [me.cc, seed, offset]; }
-  else if (scope === 'mine') { sql = `${JOIN} WHERE p.user_id=? ORDER BY p.id DESC ${page}`; args = [me.id, offset]; }
-  else if (scope === 'continent') {
-    sql = `${JOIN} JOIN (${topCountry('WHERE cont=?')}) t ON t.id=p.id WHERE t.rc<=10 ORDER BY p.score DESC, p.id DESC ${page}`;
-    args = [me.cont, offset];
+  if (scope === 'country') {
+    sql = `${JOIN} WHERE p.cc=? ORDER BY ${SHUFFLE} ${page}`;
+    args = [me.cc, s, s, offset];
+  } else if (scope === 'mine') {
+    sql = `${JOIN} WHERE p.user_id=? ORDER BY p.id DESC ${page}`;
+    args = [me.id, offset];
+  } else if (scope === 'continent') {
+    // top 10 of every country in this continent, shuffled
+    sql = `${JOIN} JOIN (${topCountry('WHERE cont=?')}) t ON t.id=p.id WHERE t.rc<=10 ORDER BY ${SHUFFLE} ${page}`;
+    args = [me.cont, s, s, offset];
   } else {
-    // top 20 of every continent, taken from the country winners
-    sql = `${JOIN} JOIN (SELECT id, ROW_NUMBER() OVER (PARTITION BY cont ${BEST}) rk FROM (${topCountry('')}) c WHERE rc<=10) t ON t.id=p.id WHERE t.rk<=20 ORDER BY p.score DESC, p.id DESC ${page}`;
-    args = [offset];
+    // top 20 of every continent, taken from the country winners, shuffled
+    sql = `${JOIN} JOIN (SELECT id, ROW_NUMBER() OVER (PARTITION BY cont ${BEST}) rk FROM (${topCountry('')}) c WHERE rc<=10) t ON t.id=p.id WHERE t.rk<=20 ORDER BY ${SHUFFLE} ${page}`;
+    args = [s, s, offset];
   }
   const [rows] = await db.query(sql, args);
   return shape(db, rows, me);
+}
 }
 
 // Admin routes, protected by the ADMIN_KEY secret
