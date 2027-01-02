@@ -239,6 +239,7 @@ async function api(path,body){
 }
 
 let geo={},user=null,current='world',threadId=null,ptab='posts';
+let skew=0; // server time minus phone time
 const TABS=['world','continent','country','profile'],posts={},feeds={},threads={},places={};
 
 const flagImg=cc=>`<img class="flag" src="https://flagcdn.com/w80/${cc.toLowerCase()}.png" alt="" crossorigin="anonymous">`;
@@ -283,7 +284,7 @@ function lazyList(el,path,empty,o){
 }
 function buildFeed(s){
   feeds[s]=true;
-  lazyList($('#tab-'+s),`feed?scope=${s}&seed=${Math.floor(Math.random()*1e9)}&`,'No posts yet. Tap + to write one.');
+  lazyList($('#tab-'+s),`feed?scope=${s}&seed=${Math.floor(Math.random()*1e9)}&at=${Date.now()+skew}&`,'No posts yet. Tap + to write one.');
   api('announcements?scope='+s).then(list=>$('#tab-'+s).insertAdjacentHTML('afterbegin',list.map(a=>`<div class="ann"><b><i class="fa-solid fa-bullhorn"></i> Announcement</b><p>${esc(a.body)}</p><small>${ago(a.ts)}</small></div>`).join(''))).catch(()=>{});
 }
 
@@ -442,7 +443,7 @@ function showAuth(cc){
     $('#obGo').disabled=false;
   };
 }
-api('me').then(d=>{user=d.user;geo=d;showAuth(d.cc);startApp()}).catch(e=>toast(e.message));
+api('me').then(d=>{user=d.user;geo=d;skew=d.now-Date.now();showAuth(d.cc);startApp()}).catch(e=>toast(e.message));
 </script>
 
 
