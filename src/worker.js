@@ -58,32 +58,40 @@ async function shape(db, rows, me) {
 
 const JOIN = 'SELECT p.*, u.name, u.username, u.emoji FROM posts p JOIN users u ON u.id=p.user_id';
 const BEST = 'ORDER BY score DESC, id DESC';
-// top 10 posts of every country
-const topCountry = where => `SELECT id, cont, score, ROW_NUMBER() OVER (PARTITION BY cc ${BEST}) rc FROM posts ${where}`;
+const DAY = 864e5;
+// age: 0 = last 24 hours, 1 = 1 to 7 days, 2 = older
+const AGED = 'SELECT *, CASE WHEN created_at>? THEN 0 WHEN created_at>? THEN 1 ELSE 2 END age FROM posts WHERE created_at<=?';
+// ranks posts inside every country, separately for each age group
+const topCountry = where => `SELECT id, cont, age, score, ROW_NUMBER() OVER (PARTITION BY cc, age ${BEST}) rc FROM (${AGED}) a ${where}`;
 
 // random-looking order that stays the same for one seed, so pages don't reshuffle while scrolling
 const SHUFFLE = '((((p.id + CAST(? AS INTEGER)) * (p.id + CAST(? AS INTEGER))) % 2147483647) * 48271) % 2147483647, p.id';
 
-async function feed(db, me, scope, offset, seed) {
-  const page = 'LIMIT 20 OFFSET ?';
-  const s = Math.abs(seed) % 1000000000; // keeps the maths from overflowing
-  let sql, args;
-  if (scope === 'country') {
-    sql = `${JOIN} WHERE p.cc=? ORDER BY ${SHUFFLE} ${page}`;
-    args = [me.cc, s, s, offset];
-  } else if (scope === 'mine') {
-    sql = `${JOIN} WHERE p.user_id=? ORDER BY p.id DESC ${page}`;
-    args = [me.id, offset];
-  } else if (scope === 'continent') {
-    // top 10 of every country in this continent, shuffled
-    sql = `${JOIN} JOIN (${topCountry('WHERE cont=?')}) t ON t.id=p.id WHERE t.rc<=10 ORDER BY ${SHUFFLE} ${page}`;
-    args = [me.cont, s, s, offset];
-  } else {
-    // top 20 of every continent, taken from the country winners, shuffled
-    sql = `${JOIN} JOIN (SELECT id, ROW_NUMBER() OVER (PARTITION BY cont ${BEST}) rk FROM (${topCountry('')}) c WHERE rc<=10) t ON t.id=p.id WHERE t.rk<=20 ORDER BY ${SHUFFLE} ${page}`;
-    args = [s, s, offset];
+async function feed(db, me, scope, offset, seed, at) {
+  if (scope === 'mine') {
+    const [rows] = await db.query(`${JOIN} WHERE p.user_id=? ORDER BY p.id DESC LIMIT 20 OFFSET ?`, [me.id, offset]);
+    return shape(db, rows, me);
   }
-  const [rows] = await db.query(sql, args);
+  const s = Math.abs(seed) % 1000000000; // keeps the maths from overflowing
+  const times = [at - DAY, at - 7 * DAY, at];
+  let pool, args;
+  if (scope === 'country') {
+    pool = `SELECT id, age FROM (${AGED}) a WHERE cc=?`;
+    args = [...times, me.cc];
+  } else if (scope === 'continent') {
+    // top 10 of every country in this continent, per age group
+    pool = `SELECT id, age FROM (${topCountry('WHERE cont=?')}) t WHERE rc<=10`;
+    args = [...times, me.cont];
+  } else {
+    // top 20 of every continent per age group, taken from the country winners
+    pool = `SELECT id, age FROM (SELECT id, age, ROW_NUMBER() OVER (PARTITION BY cont, age ${BEST}) rk FROM (${topCountry('')}) c WHERE rc<=10) w WHERE rk<=20`;
+    args = times;
+  }
+  // new, week, new, week... then everything older than a week
+  const sql = `${JOIN} JOIN (${pool}) t ON t.id=p.id
+    ORDER BY t.age=2, ROW_NUMBER() OVER (PARTITION BY t.age ORDER BY ${SHUFFLE}), t.age
+    LIMIT 20 OFFSET ?`;
+  const [rows] = await db.query(sql, [...args, s, s, offset]);
   return shape(db, rows, me);
 }
 
@@ -149,7 +157,7 @@ async function api(request, db, url, env, ctx) {
   const extra = await trendRoutes(db, me, path, method, cont);
   if (extra) return extra;
   
-  if (path === 'me') return json({ user: publicUser(me) || null, cc: cc || null, cont: cont || null });
+  if (path === 'me') return json({ user: publicUser(me) || null, cc: cc || null, cont: cont || null, now: Date.now() });
 
   if (path === 'signup' && method === 'POST') {
     const username = String(body.username || '').trim().toLowerCase(), pass = String(body.password || '');
@@ -187,7 +195,10 @@ async function api(request, db, url, env, ctx) {
     return json((await db.query('SELECT body, created_at ts FROM announcements WHERE scope=? AND target=? ORDER BY id DESC LIMIT 3', [scope, target]))[0]);
   }
   const offset = Math.max(0, parseInt(url.searchParams.get('offset')) || 0);
-  if (path === 'feed') return json(await feed(db, me, url.searchParams.get('scope'), offset, parseInt(url.searchParams.get('seed')) || 1));
+  if (path === 'feed') {
+    const now = Date.now(), at = Math.min(Number(url.searchParams.get('at')) || now, now);
+    return json(await feed(db, me, url.searchParams.get('scope'), offset, parseInt(url.searchParams.get('seed')) || 1, at));
+  }
   if (path === 'search' && method === 'GET') {
     const q = (url.searchParams.get('q') || '').trim().slice(0, 50);
     if (!q) return json([]);
